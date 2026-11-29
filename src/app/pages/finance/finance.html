@@ -142,6 +142,14 @@
                     </div>
                     <span class="font-semibold">Zwischensumme: {{ chf(result().plannedTotal) }} CHF</span>
                 </div>
+                @if (expenseChanges().length > 0 && laterMonths().length > 0) {
+                    <div class="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-warn text-warn-ink p-2 text-sm" role="status">
+                        <span class="flex-1 min-w-48">Geänderte monatliche Ausgaben gelten nur ab {{ monthLabel() }}. {{ laterMonths().length === 1 ? 'Der gespeicherte Folgemonat behält' : 'Die ' + laterMonths().length + ' gespeicherten Folgemonate behalten' }} die alten.</span>
+                        <button class="px-3 py-1 rounded-lg shadow bg-raised text-fg hover:bg-warn-soft disabled:opacity-60" [disabled]="busy()" (click)="applyToFollowing()">Auch für die folgenden Monate übernehmen</button>
+                    </div>
+                } @else if (followingNote()) {
+                    <p class="mt-3 text-sm text-muted" role="status">{{ followingNote() }}</p>
+                }
             </section>
 
             <!-- 2. Schulden & Sparen -->

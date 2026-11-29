@@ -36,6 +36,16 @@ class FakeBudgetStore {
     return months.at(-1) ?? null;
   }
   async load(planId: string, month: string) { return this.rows.get(`${planId}/${month}`) ?? null; }
+  async monthsAfter(planId: string, month: string) {
+    return [...this.rows.keys()].filter((k) => k.startsWith(planId + '/')).map((k) => k.split('/')[1]).filter((m) => m > month).sort();
+  }
+  async loadVersioned(planId: string, month: string) {
+    const budget = this.rows.get(`${planId}/${month}`);
+    if (!budget) return null;
+    const key = `${planId}/${month}`;
+    if (!this.versions.has(key)) this.versions.set(key, 'v0');
+    return { budget: structuredClone(budget), version: this.versions.get(key)! };
+  }
   async loadRange(planId: string, from: string, to: string) {
     return [...this.rows.entries()]
       .filter(([key]) => key.startsWith(planId + '/') && key.split('/')[1] >= from && key.split('/')[1] <= to)
@@ -405,5 +415,81 @@ describe('Finance', () => {
     expect(text).toContain('Oktober 2026');
     expect(text).toContain('Kreditkarte');
     expect(text).toContain('Kontostand Ende');
+  });
+
+  describe('changed monthly expenses and the following months', () => {
+    const expense = (name: string, amountPerUnit: number, extra: object = {}) => ({ name, amountPerUnit, quantity: 1, ...extra });
+    const month = (m: string, expenses: object[]) => ({ ...BUDGET, month: m, expenses }) as MonthBudget;
+    async function open() {
+      store.plans.push({ id: 'p0', name: 'Mein Budget', ownerId: ME, householdId: null });
+      store.rows.set('p0/2026-10', month('2026-10', [expense('Miete', 1400), expense('Handy', 30), expense('Velo', 300, { oneTime: true })]));
+      store.rows.set('p0/2026-12', month('2026-12', [expense('Miete', 1400), expense('Handy', 25), expense('Zahnarzt', 200, { oneTime: true })]));
+      store.rows.set('p0/2027-02', month('2027-02', [expense('Miete', 1500)]));
+      await create();
+      fixture.detectChanges();
+    }
+    const offer = () => [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].find((b) => b.textContent?.includes('Auch für die folgenden Monate'));
+
+    it('offers nothing until a monthly expense changes, and nothing for one-time ones', async () => {
+      await open();
+      expect(offer()).toBeUndefined();
+      component.setItem('expenses', 2, 'amountPerUnit', 350); // one-time: stays in this month
+      fixture.detectChanges();
+      expect(offer()).toBeUndefined();
+      component.setItem('expenses', 0, 'amountPerUnit', 1450);
+      fixture.detectChanges();
+      expect(offer()).toBeDefined();
+      expect(fixture.nativeElement.textContent).toContain('Die 2 gespeicherten Folgemonate behalten die alten.');
+      component.setItem('expenses', 0, 'amountPerUnit', 1400); // back as it was
+      fixture.detectChanges();
+      expect(offer()).toBeUndefined();
+    });
+
+    it('takes a changed, added and removed monthly expense into the saved later months', async () => {
+      await open();
+      component.setItem('expenses', 0, 'amountPerUnit', 1450);
+      component.addExpense(false);
+      component.setItem('expenses', 3, 'name', 'Streaming');
+      component.setItem('expenses', 3, 'amountPerUnit', 15);
+      vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+      await component.removeItem('expenses', 1); // Handy
+      await component.applyToFollowing();
+      fixture.detectChanges();
+
+      expect(store.rows.get('p0/2026-10')!.expenses.map((e) => `${e.name} ${e.amountPerUnit}`)).toEqual(['Miete 1450', 'Velo 300', 'Streaming 15']);
+      // December had its own Handy price and a one-time expense: Handy goes, the one-time one stays
+      expect(store.rows.get('p0/2026-12')!.expenses.map((e) => `${e.name} ${e.amountPerUnit}`)).toEqual(['Miete 1450', 'Zahnarzt 200', 'Streaming 15']);
+      // February: only Miete matched by name gets the new amount; there was no Handy to remove
+      expect(store.rows.get('p0/2027-02')!.expenses.map((e) => `${e.name} ${e.amountPerUnit}`)).toEqual(['Miete 1450', 'Streaming 15']);
+      expect(offer()).toBeUndefined();
+      expect(fixture.nativeElement.textContent).toContain('In 2 Folgemonate übernommen.');
+
+      // A month in between that was never saved copies October anyway
+      await component.goToNextMonth();
+      expect(component.budget().expenses.map((e) => e.name)).toEqual(['Miete', 'Streaming']);
+    });
+
+    it('says so when a later month was changed by someone else meanwhile, and keeps the offer', async () => {
+      await open();
+      component.setItem('expenses', 0, 'amountPerUnit', 1450);
+      const save = store.save.bind(store);
+      vi.spyOn(store, 'save').mockImplementation(async (planId, budget, version, force) => {
+        if (budget.month === '2026-12') throw new BudgetConflict();
+        return save(planId, budget, version, force);
+      });
+      await component.applyToFollowing();
+      fixture.detectChanges();
+      expect(component.errorText()).toContain('Folgemonat wurde gerade');
+      expect(offer()).toBeDefined();
+    });
+
+    it('offers nothing when there are no saved months after this one', async () => {
+      store.plans.push({ id: 'p0', name: 'Mein Budget', ownerId: ME, householdId: null });
+      store.rows.set('p0/2026-10', month('2026-10', [expense('Miete', 1400)]));
+      await create();
+      component.setItem('expenses', 0, 'amountPerUnit', 1450);
+      fixture.detectChanges();
+      expect(offer()).toBeUndefined();
+    });
   });
 });

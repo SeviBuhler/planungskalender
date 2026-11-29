@@ -83,6 +83,25 @@ export class BudgetStore {
     return data?.month ?? null;
   }
 
+  // The saved months after `month`, oldest first
+  async monthsAfter(planId: string, month: string): Promise<string[]> {
+    const { data, error } = await this.supabase.client.from('month_budgets').select('month').eq('plan_id', planId).gt('month', month).order('month');
+    if (error) throw error;
+    return (data as { month: string }[]).map((row) => row.month);
+  }
+
+  // One saved month with its version, for save()
+  async loadVersioned(planId: string, month: string): Promise<{ budget: MonthBudget; version: string } | null> {
+    const { data, error } = await this.supabase.client
+      .from('month_budgets')
+      .select('data, updated_at')
+      .eq('plan_id', planId)
+      .eq('month', month)
+      .maybeSingle();
+    if (error) throw error;
+    return data ? { budget: normalizeBudget(data.data as MonthBudget), version: data.updated_at as string } : null;
+  }
+
   async load(planId: string, month: string): Promise<MonthBudget | null> {
     const { data, error } = await this.supabase.client
       .from('month_budgets')
