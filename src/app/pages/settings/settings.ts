@@ -241,8 +241,7 @@ export class Settings implements OnInit {
 
   async setMailCode(on: boolean) {
     await this.run(this.mfaError, async () => {
-      const { error } = await this.supabase.client.auth.updateUser({ data: { mfa_mail: on } });
-      if (error) throw new Error(error.message);
+      await this.supabase.setMailCode(on);
       this.secondFactor.set(on ? 'mail' : 'none');
       this.mfaMessage.set(on
         ? 'Ab jetzt bekommst du nach dem Passwort einen Code per E-Mail. Mit einem Passkey brauchst du keinen Code.'
@@ -273,8 +272,14 @@ export class Settings implements OnInit {
     await this.run(this.mfaError, async () => {
       const { error } = await this.supabase.client.auth.mfa.challengeAndVerify({ factorId: setup.factorId, code: this.totpCode.replace(/\s/g, '') });
       if (error) throw new Error('Der Code stimmt nicht. Nimm den aktuellen Code aus der App.');
-      // The app replaces the mail code
-      await this.supabase.client.auth.updateUser({ data: { mfa_mail: false } });
+      // The app replaces the mail code. If that fails the setup stays open: confirming again turns it off.
+      if (this.secondFactor() === 'mail') {
+        try {
+          await this.supabase.setMailCode(false);
+        } catch (error) {
+          throw new Error(`Die App ist eingerichtet, aber der Code per E-Mail ist noch eingeschaltet (${errorMessage(error)}). Bestätige nochmals mit dem nächsten Code aus der App.`);
+        }
+      }
       this.totpSetup.set(null);
       this.secondFactor.set('totp');
       this.mfaMessage.set('Die Authenticator-App ist eingerichtet. Ab jetzt fragt die Anmeldung mit Passwort nach dem Code aus der App.');

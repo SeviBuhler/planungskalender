@@ -28,4 +28,17 @@ describe('trustState', () => {
     expect(trustState([at('passkey')], 'totp')).toBe('trusted');
     expect(trustState([at('passkey')], 'mail')).toBe('trusted');
   });
+
+  it('does not take an app code for the mail code', () => {
+    expect(trustState([at('password'), at('totp')], 'mail')).toBe('mail-code');
+    expect(trustState([at('password'), at('mfa/totp')], 'mail')).toBe('mail-code');
+  });
+
+  it('does not take mail-only or empty methods for the app code', () => {
+    expect(trustState([at('recovery')], 'totp')).toBe('totp');
+    expect(trustState([at('invite'), at('email_change')], 'totp')).toBe('totp');
+    expect(trustState([at('token_refresh')], 'totp')).toBe('totp');
+    expect(trustState([at('anonymous')], 'mail')).toBe('mail-code');
+    expect(trustState([at('recovery')], 'mail')).toBe('trusted');
+  });
 });

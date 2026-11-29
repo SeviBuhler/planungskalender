@@ -111,6 +111,7 @@
         <section class="rounded-lg bg-surface text-fg shadow p-4 flex flex-col gap-3">
             <h2 class="font-semibold text-lg">Zusätzliche Sicherheit (2FA)</h2>
             <p class="text-sm">Freiwillig: Nach dem Passwort fragt die Anmeldung zusätzlich nach einem Code. Mit einem Passkey brauchst du keinen Code.</p>
+            <p class="text-xs text-muted">Auch der Server lässt ohne den Code niemanden an deine Daten. Grenzen: Beim Code per E-Mail genügt der Zugang zu deinem Postfach (etwa über «Passwort vergessen»), die Authenticator-App schützt auch dann. Ein Passkey gilt als vollständige Anmeldung: Kennst du oben ein Gerät nicht, entferne es und ändere dein Passwort.</p>
 
             @if (totpSetup(); as setup) {
                 <p class="text-sm">Scanne den QR-Code mit deiner Authenticator-App (z. B. Google Authenticator, Microsoft Authenticator oder 1Password) und gib dann den Code aus der App ein.</p>

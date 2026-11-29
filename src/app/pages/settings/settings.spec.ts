@@ -139,3 +139,105 @@ describe('Settings account', () => {
     expect(component.deleteConfirm).toBe('');
   });
 });
+
+// The second step part of the options page
+describe('Settings second step', () => {
+  let component: Settings;
+  let calls: string[];
+  let mailError: string | null;
+  let verifyError: boolean;
+
+  beforeEach(async () => {
+    calls = [];
+    mailError = null;
+    verifyError = false;
+    const supabase = {
+      async userId() { return 'u1'; },
+      async setMailCode(on: boolean) {
+        calls.push(`mail:${on}`);
+        if (mailError) throw new Error(mailError);
+      },
+      client: {
+        auth: {
+          onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
+          updateUser: async () => {
+            calls.push('updateUser');
+            return { error: null };
+          },
+          mfa: {
+            challengeAndVerify: async () => {
+              calls.push('verify');
+              return { error: verifyError ? { message: 'Invalid' } : null };
+            },
+          },
+        },
+      },
+    };
+    await TestBed.configureTestingModule({
+      imports: [Settings],
+      providers: [
+        provideRouter([]),
+        { provide: Supabase, useValue: supabase },
+        { provide: Passkeys, useValue: {} },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } },
+      ],
+    }).compileComponents();
+    component = TestBed.createComponent(Settings).componentInstance;
+  });
+
+  it('switches the mail code over the server, not over the editable user data', async () => {
+    await component.setMailCode(true);
+    expect(calls).toEqual(['mail:true']);
+    expect(component.secondFactor()).toBe('mail');
+    await component.setMailCode(false);
+    expect(component.secondFactor()).toBe('none');
+  });
+
+  it('keeps the switch when the server refuses', async () => {
+    component.secondFactor.set('mail');
+    mailError = 'Zweiter Anmeldeschritt fehlt';
+    await component.setMailCode(false);
+    expect(component.secondFactor()).toBe('mail');
+    expect(component.mfaError()).toContain('Zweiter Anmeldeschritt fehlt');
+  });
+
+  it('turns the mail code off on the server once the app is confirmed', async () => {
+    component.secondFactor.set('mail');
+    component.totpSetup.set({ factorId: 'f1', qrCode: '', secret: '' });
+    component.totpCode = '123 456';
+    await component.confirmTotp();
+    expect(calls).toEqual(['verify', 'mail:false']);
+    expect(component.secondFactor()).toBe('totp');
+    expect(component.totpSetup()).toBeNull();
+  });
+
+  it('does not touch the mail code when it was off', async () => {
+    component.totpSetup.set({ factorId: 'f1', qrCode: '', secret: '' });
+    await component.confirmTotp();
+    expect(calls).toEqual(['verify']);
+    expect(component.secondFactor()).toBe('totp');
+  });
+
+  it('keeps the setup open when the mail code cannot be turned off, so confirming again does it', async () => {
+    component.secondFactor.set('mail');
+    component.totpSetup.set({ factorId: 'f1', qrCode: '', secret: '' });
+    mailError = 'offline';
+    await component.confirmTotp();
+    expect(component.totpSetup()).not.toBeNull();
+    expect(component.secondFactor()).toBe('mail');
+    expect(component.mfaError()).toContain('noch eingeschaltet');
+    mailError = null;
+    await component.confirmTotp();
+    expect(calls).toEqual(['verify', 'mail:false', 'verify', 'mail:false']);
+    expect(component.secondFactor()).toBe('totp');
+  });
+
+  it('leaves the mail code alone when the app code is wrong', async () => {
+    component.secondFactor.set('mail');
+    component.totpSetup.set({ factorId: 'f1', qrCode: '', secret: '' });
+    verifyError = true;
+    await component.confirmTotp();
+    expect(calls).toEqual(['verify']);
+    expect(component.secondFactor()).toBe('mail');
+  });
+});

@@ -13,17 +13,27 @@ export interface AuthMethod {
   timestamp: number;
 }
 
-// Methods that only prove the password or the mailbox
+// Same rules as public.second_step_ok() on the server (migration 20261130100000_second_step_server.sql)
+// Methods that only prove the password, the mailbox or nothing
 const PASSWORD = 'password';
-const MAIL = ['otp', 'magiclink', 'email/signup'];
+const MAIL = ['otp', 'magiclink', 'email/signup', 'recovery', 'invite', 'email_change'];
+const NOTHING = ['anonymous', 'token_refresh'];
+// An app code does not stand in for the mail code: someone with only the password could set up an app
+const TOTP = ['totp', 'mfa/totp'];
 
 // amr comes from the session JWT (objects with timestamps or plain strings)
 export function trustState(amr: readonly (AuthMethod | string)[] | null, required: SecondFactor): TrustState {
   if (!amr) return 'none';
   const methods = amr.map((m) => (typeof m === 'string' ? m : m.method));
-  // Passkey, authenticator app (and anything else that is not password or mail)
-  const strong = methods.some((m) => m !== PASSWORD && !MAIL.includes(m));
-  if (required === 'totp') return strong ? 'trusted' : 'totp';
-  if (required === 'mail') return methods.some((m) => m !== PASSWORD) ? 'trusted' : 'mail-code';
+  if (required === 'totp') {
+    // Passkey or authenticator app (anything that is not password, mail or nothing)
+    const strong = methods.some((m) => m !== PASSWORD && !MAIL.includes(m) && !NOTHING.includes(m));
+    return strong ? 'trusted' : 'totp';
+  }
+  if (required === 'mail') {
+    // Mailbox or passkey
+    const proven = methods.some((m) => m !== PASSWORD && !NOTHING.includes(m) && !TOTP.includes(m));
+    return proven ? 'trusted' : 'mail-code';
+  }
   return 'trusted';
 }

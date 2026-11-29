@@ -57,11 +57,20 @@ export class Supabase {
         return trustState(data?.currentAuthenticationMethods ?? [], await this.secondFactor());
     }
 
-    // The second step the user switched on: the authenticator app wins over the mail code
+    // The second step the user switched on. The mail code switch lives in app_metadata, which only the
+    // server changes (set_mail_code). It wins over an app, like on the server: setting up the app turns it off.
     async secondFactor(): Promise<SecondFactor> {
-        const { data: factors } = await this.supabase.auth.mfa.listFactors();
-        if (factors?.totp.length) return 'totp';
         const { data: { session } } = await this.supabase.auth.getSession();
-        return session?.user.user_metadata?.['mfa_mail'] === true ? 'mail' : 'none';
+        if (session?.user.app_metadata?.['mfa_mail'] === true) return 'mail';
+        const { data: factors } = await this.supabase.auth.mfa.listFactors();
+        return factors?.totp.length ? 'totp' : 'none';
+    }
+
+    // Switches the mail code on or off (needs a finished second step) and loads the changed switch
+    async setMailCode(on: boolean): Promise<void> {
+        const { error } = await this.supabase.rpc('set_mail_code', { enabled: on });
+        if (error) throw new Error(error.message);
+        const refreshed = await this.supabase.auth.refreshSession();
+        if (refreshed.error) throw new Error(refreshed.error.message);
     }
 }
