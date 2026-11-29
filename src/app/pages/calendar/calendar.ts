@@ -7,6 +7,7 @@ import {
   Recurrence,
   addDays,
   buildMonthGrid,
+  daysWithEvents,
   buildWeek,
   eventsOnDay,
   isSameDay,
@@ -59,11 +60,12 @@ function savedView(): CalendarView {
   return view && VIEW_OPTIONS.some((o) => o.view === view) ? view : 'month';
 }
 
-function monthsOfYear(year: number) {
+function monthsOfYear(year: number, events: CalendarEvent[]) {
+  const busy = daysWithEvents(events, new Date(year, 0, 1), new Date(year + 1, 0, 1));
   return Array.from({ length: 12 }, (_, month) => ({
     month,
     label: new Date(2000, month, 1).toLocaleDateString('de-CH', { month: 'long' }),
-    days: buildMonthGrid(year, month),
+    days: buildMonthGrid(year, month).map((day) => ({ ...day, busy: day.inMonth && busy.has(day.date.getTime()) })),
   }));
 }
 
@@ -199,7 +201,7 @@ export class Calendar {
         key: `${view}:${weekLength}:${date.getTime()}`,
         // Each month cell gets its events once, not on every check of the template
         monthDays: view === 'month' ? buildMonthGrid(date.getFullYear(), date.getMonth()).map((day) => ({ ...day, events: eventsOnDay(events, day.date) })) : [],
-        yearMonths: view === 'year' ? monthsOfYear(date.getFullYear()) : [],
+        yearMonths: view === 'year' ? monthsOfYear(date.getFullYear(), events) : [],
         weekDays: view === 'week' ? buildWeek(date, weekLength).map((day) => ({
           ...day,
           weekday: WEEKDAYS[(day.date.getDay() + 6) % 7],
@@ -252,12 +254,13 @@ export class Calendar {
   }
 
   private async loadEvents(date: Date, view: CalendarView, weekLength = this.weekLength()) {
-    if (view === 'year') return; // the year view only navigates
     const token = ++this.loadToken;
     // Also load the neighbouring pages, they are visible while swiping; the day view
-    // also needs its whole week for the strip on top
-    let from = visibleRange(shiftDate(date, view, -1, weekLength), view, weekLength).from;
-    let to = visibleRange(shiftDate(date, view, 1, weekLength), view, weekLength).to;
+    // also needs its whole week for the strip on top. The year view loads only its own year
+    // for the dots, the years next to it would be a lot of events for a quick swipe.
+    const year = view === 'year';
+    let from = visibleRange(year ? date : shiftDate(date, view, -1, weekLength), view, weekLength).from;
+    let to = visibleRange(year ? date : shiftDate(date, view, 1, weekLength), view, weekLength).to;
     if (view === 'day') {
       from = startOfWeek(from);
       to = addDays(startOfWeek(addDays(to, -1)), 7);
@@ -344,6 +347,11 @@ export class Calendar {
     this.date.set(startOfDay(day));
   }
 
+  // For screen readers on the day number of a month cell: "Mittwoch, 28. Oktober öffnen"
+  dayLabel(day: Date): string {
+    return `${day.toLocaleDateString('de-CH', { weekday: 'long', day: 'numeric', month: 'long' })} öffnen`;
+  }
+
   openDay(day: Date) {
     if (this.consumeDrag()) return;
     this.fadeClass.set('anim-fade-in');
@@ -376,6 +384,13 @@ export class Calendar {
     if (this.consumeDrag()) return;
     const from = start ?? new Date(this.date().getFullYear(), this.date().getMonth(), this.date().getDate(), 9);
     this.openForm(newEventForm(from, this.userId()));
+  }
+
+  // "Neuer Termin um 09:00", in the week view with the day: "Neuer Termin am Mittwoch, 28. Oktober um 09:00"
+  // Event tiles come first in the markup, so Tab reaches the events before the free hours
+  slotLabel(hour: number, day?: Date): string {
+    const time = `${String(hour).padStart(2, '0')}:00`;
+    return day ? `Neuer Termin am ${day.toLocaleDateString('de-CH', { weekday: 'long', day: 'numeric', month: 'long' })} um ${time}` : `Neuer Termin um ${time}`;
   }
 
   newEventAt(hour: number, day = this.date()) {

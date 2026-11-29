@@ -167,8 +167,10 @@ export class Finance implements OnDestroy {
     this.panel.set('none');
     rememberPlan(plan.id);
     try {
-      // Open the newest month that has data, so a plan opens where it was left
-      await this.openMonth((await this.store.latestMonth(plan.id)) ?? currentMonth());
+      // The current month, saved or carried over; a plan that only has later months opens its newest
+      const today = currentMonth();
+      const carried = await this.store.latestMonth(plan.id, today);
+      await this.openMonth(carried ? today : (await this.store.latestMonth(plan.id)) ?? today);
     } catch (error) {
       this.fail(error);
     }

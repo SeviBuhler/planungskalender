@@ -142,6 +142,38 @@ export function withRecurrence(form: EventForm, recurrence: Recurrence | 'none')
   return patchEventForm(form, { recurrence, recurrenceUntil: until });
 }
 
+// How long before its end a series offers to be extended
+const SERIES_END_HINT_DAYS = 30;
+
+// A series ends on its "Bis" date and simply stops there. Shortly before, the form says so.
+export function seriesEndsSoon(form: EventForm, today = new Date()): Date | null {
+  // Only series the app can extend; imported ones with a rule of their own have no recurrence
+  const until = form.original?.seriesId && RECURRENCES.some((r) => r.id === form.original?.recurrence) && form.original.recurrenceUntil;
+  if (!until) return null;
+  const end = fromInputs(until, '00:00');
+  const days = (end.getTime() - startOfDay(today).getTime()) / 86_400_000;
+  return days >= 0 && days <= SERIES_END_HINT_DAYS ? end : null;
+}
+
+// 31 January + 1 month is 28 February, not 3 March
+function addMonthsClamped(date: Date, months: number): Date {
+  const lastDay = new Date(date.getFullYear(), date.getMonth() + months + 1, 0).getDate();
+  return new Date(date.getFullYear(), date.getMonth() + months, Math.min(date.getDate(), lastDay));
+}
+
+// "Verlängern": this and the following occurrences again for the usual length of the repetition
+export function extendSeries(form: EventForm): Partial<EventForm> {
+  const rule = RECURRENCES.find((r) => r.id === form.original?.recurrence);
+  const until = form.original?.recurrenceUntil;
+  if (!rule || !until) return {};
+  const end = fromInputs(until, '00:00');
+  return {
+    scope: 'following',
+    recurrence: rule.id,
+    recurrenceUntil: dateInput(addMonthsClamped(end, rule.defaultMonths)),
+  };
+}
+
 // Recurrence can be set for new events, single events and "this and following"
 export function showsRecurrence(form: EventForm): boolean {
   return !form.original?.seriesId || form.scope === 'following';

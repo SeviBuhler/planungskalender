@@ -31,8 +31,8 @@ class FakeBudgetStore {
     this.plans = this.plans.map((p) => (p.id === id ? { ...p, ...changes } : p));
   }
   async deletePlan(id: string) { this.plans = this.plans.filter((p) => p.id !== id); }
-  async latestMonth(planId: string) {
-    const months = [...this.rows.keys()].filter((k) => k.startsWith(planId + '/')).map((k) => k.split('/')[1]).sort();
+  async latestMonth(planId: string, until = '9999-12') {
+    const months = [...this.rows.keys()].filter((k) => k.startsWith(planId + '/')).map((k) => k.split('/')[1]).filter((m) => m <= until).sort();
     return months.at(-1) ?? null;
   }
   async load(planId: string, month: string) { return this.rows.get(`${planId}/${month}`) ?? null; }
@@ -314,6 +314,22 @@ describe('Finance', () => {
     });
   });
 
+  it('opens the current month, carried over from the last saved month', async () => {
+    store.plans.push({ id: 'p0', name: 'Mein Budget', ownerId: ME, householdId: null });
+    store.rows.set('p0/2026-08', { ...BUDGET, month: '2026-08' });
+    store.rows.set('p0/2026-12', { ...BUDGET, month: '2026-12' });
+    await create();
+    expect(component.budget().month).toBe('2026-10'); // today, not the newest (December)
+    expect(component.budget().incomes).toEqual(BUDGET.incomes);
+  });
+
+  it('opens the newest month of a plan that only has later months', async () => {
+    store.plans.push({ id: 'p0', name: 'Mein Budget', ownerId: ME, householdId: null });
+    store.rows.set('p0/2027-01', { ...BUDGET, month: '2027-01' });
+    await create();
+    expect(component.budget().month).toBe('2027-01');
+  });
+
   it('opens the newest month and carries it over into the next one', async () => {
     store.plans.push({ id: 'p0', name: 'Mein Budget', ownerId: ME, householdId: null });
     store.rows.set('p0/2026-10', BUDGET);
@@ -331,6 +347,8 @@ describe('Finance', () => {
     store.rows.set('p0/2026-10', { ...BUDGET, priorities: [] }); // 200 + 3000 - 1400 = 1800
     store.rows.set('p0/2026-11', { ...BUDGET, month: '2026-11', startBalance: 0, carryOverride: null, priorities: [] });
     await create();
+    expect(component.budget().month).toBe('2026-10'); // today
+    await component.goToNextMonth();
     expect(component.budget().month).toBe('2026-11');
     expect(component.budget().startBalance).toBe(1800);
     expect(component.computedCarry()).toBe(1800);

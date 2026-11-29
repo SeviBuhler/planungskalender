@@ -1,4 +1,4 @@
-import { CalendarEvent, buildMonthGrid, buildWeek, eventsOnDay, isoWeek, layoutDay, shiftDate, visibleRange } from './calendar-layout';
+import { CalendarEvent, buildMonthGrid, buildWeek, daysWithEvents, eventsOnDay, isoWeek, layoutDay, shiftDate, visibleRange } from './calendar-layout';
 
 function event(id: string, start: Date, end: Date, allDay = false): CalendarEvent {
   return { id, title: id, description: null, start, end, allDay, ownerId: 'a', householdId: null, category: null, seriesId: null, recurrence: null, recurrenceUntil: null, reminderMinutes: null, birthYear: null };
@@ -128,5 +128,28 @@ describe('layoutDay', () => {
       new Date(2026, 10, 3)
     );
     expect(placed.map((p) => [p.event.id, p.top, p.height])).toEqual([['overnight', 0, 25]]);
+  });
+});
+
+describe('daysWithEvents', () => {
+  const key = (y: number, m: number, d: number) => new Date(y, m, d).getTime();
+
+  it('marks every day an event touches, inside the range only', () => {
+    const days = daysWithEvents(
+      [
+        event('trip', new Date(2025, 11, 30), new Date(2026, 0, 3), true), // 30.12. – 2.1.
+        event('late', new Date(2026, 2, 5, 23), new Date(2026, 2, 6, 1)), // over midnight
+        event('reminder', new Date(2026, 5, 1, 9), new Date(2026, 5, 1, 9)), // no length
+        event('next year', new Date(2026, 11, 31, 20), new Date(2027, 0, 1, 2)),
+      ],
+      new Date(2026, 0, 1),
+      new Date(2027, 0, 1)
+    );
+    expect([...days].sort()).toEqual([key(2026, 0, 1), key(2026, 0, 2), key(2026, 2, 5), key(2026, 2, 6), key(2026, 5, 1), key(2026, 11, 31)].sort());
+  });
+
+  it('does not count the day an all-day event ends on', () => {
+    const days = daysWithEvents([event('one day', new Date(2026, 3, 10), new Date(2026, 3, 11), true)], new Date(2026, 0, 1), new Date(2027, 0, 1));
+    expect([...days]).toEqual([key(2026, 3, 10)]);
   });
 });
