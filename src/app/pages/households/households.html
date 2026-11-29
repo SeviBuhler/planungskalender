@@ -5,7 +5,7 @@
         <p class="text-sm">Alles, was du anlegst, gehört erst einmal nur dir. In einem Haushalt teilst du ausgewählte Module mit anderen: Wer Mitglied ist, sieht die Module, die der Haushalt eingeschaltet hat.</p>
 
         @if (errorText()) {
-            <p class="error-box">{{ errorText() }}</p>
+            <p class="error-box" role="alert">{{ errorText() }}</p>
         }
 
         @if (loading()) {
@@ -21,13 +21,22 @@
                 <div class="flex flex-wrap gap-4 text-sm">
                     @for (m of modules; track m.id) {
                         <label class="flex items-center gap-2">
-                            <input type="checkbox" [checked]="h.modules.includes(m.id)" [disabled]="busy()" (change)="toggleModule(h, m.id)" />
+                            <input type="checkbox" [checked]="h.modules.includes(m.id)" [disabled]="busy()" (change)="toggleModule(h, m.id, $any($event.target))" />
                             {{ m.label }}
                         </label>
                     }
                 </div>
-                <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
-                    <span>Einladungscode: <b class="font-mono tracking-widest">{{ h.inviteCode }}</b></span>
+                @if (members().get(h.id); as list) {
+                    <ul class="flex flex-wrap gap-2 text-sm" aria-label="Mitglieder">
+                        @for (m of list; track m.id) {
+                            <li class="px-3 py-1 rounded-full bg-white">{{ m.name }}</li>
+                        }
+                    </ul>
+                }
+                <div class="flex flex-wrap items-center gap-2 text-sm">
+                    <span class="mr-auto">Einladungscode: <b class="font-mono tracking-widest select-all">{{ h.inviteCode }}</b></span>
+                    <button class="px-3 py-1 rounded-lg shadow bg-white hover:bg-gray-200 disabled:opacity-60" [disabled]="busy()" (click)="shareCode(h)">{{ copiedId() === h.id ? 'Kopiert' : 'Einladen' }}</button>
+                    <button class="px-3 py-1 rounded-lg hover:bg-gray-200 disabled:opacity-60" [disabled]="busy()" (click)="renewCode(h)">Neuer Code</button>
                     <button class="px-3 py-1 rounded-lg text-red-700 hover:bg-red-100 disabled:opacity-60" [disabled]="busy()" (click)="leave(h)">Verlassen</button>
                 </div>
             </section>

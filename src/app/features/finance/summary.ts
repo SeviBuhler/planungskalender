@@ -1,7 +1,9 @@
 // Summaries over one month or one year of a plan: what came in, what went where,
-// and how far each debt and savings goal got. Only months with saved data count.
+// and how far each debt and savings goal got. A month without saved data counts as carried over
+// from the month before, like the month view shows it, up to the current month.
 
-import { MonthBudget, PriorityKind, allocate, expenseTotal } from './allocate';
+import { MonthBudget, PriorityKind, allocate, budgetFor, expenseTotal } from './allocate';
+import { currentMonth, nextMonth } from './month';
 
 export type SummaryPeriod = { kind: 'month'; month: string } | { kind: 'year'; year: number };
 
@@ -14,6 +16,7 @@ export interface SummaryMonth {
   savingsTotal: number;
   endBalance: number;
   plannedCovered: boolean;
+  carried: boolean; // not saved: carried over from the month before
 }
 
 export interface SummaryExpense {
@@ -67,14 +70,32 @@ export function monthName(month: string): string {
 // Positions are matched by name (and kind for priorities), so renaming one starts a new line
 const label = (name: string) => name.trim() || 'Ohne Namen';
 
-export function summarize(period: SummaryPeriod, budgets: MonthBudget[]): Summary {
+// The months of the period as the month view shows them. `budgets` are the saved months with
+// their carry-over resolved (resolveCarry), including the ones before the period.
+function periodMonths(period: SummaryPeriod, budgets: MonthBudget[], today: string): { budget: MonthBudget; carried: boolean }[] {
   const { from, to } = periodRange(period);
-  const inPeriod = budgets.filter((b) => b.month >= from && b.month <= to).sort((a, b) => a.month.localeCompare(b.month));
+  const result: { budget: MonthBudget; carried: boolean }[] = [];
+  for (let month = from; month <= to; month = nextMonth(month)) {
+    const saved = budgets.find((b) => b.month === month);
+    if (saved) {
+      result.push({ budget: saved, carried: false });
+      continue;
+    }
+    // Later months of a year have not happened yet; a single month is shown as the month view has it
+    if (period.kind === 'year' && month > today) continue;
+    const carried = budgetFor(month, budgets);
+    if (carried) result.push({ budget: carried, carried: true });
+  }
+  return result;
+}
+
+export function summarize(period: SummaryPeriod, budgets: MonthBudget[], today = currentMonth()): Summary {
+  const inPeriod = periodMonths(period, budgets, today);
 
   const expenses = new Map<string, SummaryExpense>();
   const priorities = new Map<string, SummaryPriority>();
 
-  const months = inPeriod.map((budget) => {
+  const months = inPeriod.map(({ budget, carried }) => {
     const result = allocate(budget);
     for (const expense of budget.expenses) {
       const name = label(expense.name);
@@ -100,6 +121,7 @@ export function summarize(period: SummaryPeriod, budgets: MonthBudget[]): Summar
       savingsTotal: result.savingsTotal,
       endBalance: result.endBalance,
       plannedCovered: result.plannedCovered,
+      carried,
     };
   });
 

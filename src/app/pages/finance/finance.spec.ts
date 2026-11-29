@@ -2,7 +2,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { Finance } from './finance';
-import { BudgetStore, FinancePlan } from '../../features/finance/budget-store';
+import { BudgetConflict, BudgetStore, FinancePlan } from '../../features/finance/budget-store';
+import { ConfirmService } from '../../components/confirm/confirm';
 import { Household, HouseholdStore } from '../../features/households/household-store';
 import { MonthBudget } from '../../features/finance/allocate';
 
@@ -41,7 +42,28 @@ class FakeBudgetStore {
       .map(([, budget]) => budget);
   }
   loadUntil(planId: string, to: string) { return this.loadRange(planId, '0000-01', to); }
-  async save(planId: string, budget: MonthBudget) { this.rows.set(`${planId}/${budget.month}`, structuredClone(budget)); }
+  // Version per month like updated_at; bumped on every save, also by "someone else"
+  versions = new Map<string, string>();
+  saves: { month: string; version: string | null; force: boolean }[] = [];
+  private nextVersion = 1;
+  async loadForEditing(planId: string, to: string) {
+    return { budgets: await this.loadUntil(planId, to), version: this.versions.get(`${planId}/${to}`) ?? null };
+  }
+  async save(planId: string, budget: MonthBudget, version: string | null = null, force = false) {
+    const key = `${planId}/${budget.month}`;
+    this.saves.push({ month: budget.month, version, force });
+    if (!force && (this.versions.get(key) ?? null) !== version) throw new BudgetConflict();
+    this.rows.set(key, structuredClone(budget));
+    const next = `v${this.nextVersion++}`;
+    this.versions.set(key, next);
+    return next;
+  }
+  // Another member saves the month
+  saveAsOther(planId: string, budget: MonthBudget) {
+    const key = `${planId}/${budget.month}`;
+    this.rows.set(key, structuredClone(budget));
+    this.versions.set(key, `other${this.nextVersion++}`);
+  }
 }
 
 const BUDGET: MonthBudget = {
@@ -193,6 +215,103 @@ describe('Finance', () => {
     await create();
     expect(component.plan()?.id).toBe('shared');
     expect(component.isOwner()).toBe(false);
+  });
+
+  describe('saving a shared month', () => {
+    async function openShared() {
+      store.plans.push({ id: 'p0', name: 'Haushalt', ownerId: ME, householdId: null });
+      store.saveAsOther('p0', BUDGET);
+      await create();
+      expect(component.budget().month).toBe('2026-10');
+    }
+
+    it('saves with the loaded version and keeps the next version for the next save', async () => {
+      await openShared();
+      const loaded = store.versions.get('p0/2026-10');
+      component.setItem('incomes', 0, 'amount', '3100');
+      await vi.advanceTimersByTimeAsync(1000);
+      const first = store.versions.get('p0/2026-10');
+      component.setItem('incomes', 0, 'amount', '3200');
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(store.saves.map((x) => x.version)).toEqual([loaded, first]);
+      expect(store.rows.get('p0/2026-10')?.incomes[0].amount).toBe(3200);
+      expect(component.saveState()).toBe('saved');
+    });
+
+    it('asks when someone else saved meanwhile and keeps mine unless the new version is chosen', async () => {
+      await openShared();
+      const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(false);
+      store.saveAsOther('p0', { ...BUDGET, incomes: [{ name: 'Lohn', amount: 9999 }] });
+      component.setItem('incomes', 0, 'amount', '3100');
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(ask.mock.calls[0][0]).toContain('inzwischen geändert');
+      expect(ask.mock.calls[0].slice(1)).toEqual(['Neue Version laden', 'Meine behalten']);
+      expect(store.saves.at(-1)?.force).toBe(true);
+      expect(store.rows.get('p0/2026-10')?.incomes[0].amount).toBe(3100);
+      expect(component.saveState()).toBe('saved');
+
+      // The version from the forced save counts from now on: no new question
+      component.setItem('incomes', 0, 'amount', '3200');
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(ask).toHaveBeenCalledTimes(1);
+      expect(store.rows.get('p0/2026-10')?.incomes[0].amount).toBe(3200);
+    });
+
+    it('loads the other version when I choose it', async () => {
+      await openShared();
+      vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+      store.saveAsOther('p0', { ...BUDGET, incomes: [{ name: 'Lohn', amount: 9999 }] });
+      component.setItem('incomes', 0, 'amount', '3100');
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(store.rows.get('p0/2026-10')?.incomes[0].amount).toBe(9999);
+      expect(component.budget().incomes[0].amount).toBe(9999);
+
+      // Editing the reloaded version saves without a question
+      component.setItem('incomes', 0, 'amount', '5000');
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(store.rows.get('p0/2026-10')?.incomes[0].amount).toBe(5000);
+    });
+
+    it('saves what was typed while the next month loads into the old month, not the new one', async () => {
+      await openShared();
+      let release!: () => void;
+      const slow = new Promise<void>((resolve) => (release = resolve));
+      const save = store.save.bind(store);
+      vi.spyOn(store, 'save').mockImplementationOnce(async (...args) => {
+        await slow;
+        return save(...args);
+      });
+      component.setItem('incomes', 0, 'amount', '3100');
+      const switching = component.goToNextMonth(); // waits for the slow save
+      await vi.advanceTimersByTimeAsync(0);
+      component.setItem('incomes', 0, 'amount', '3333'); // still October on screen
+      release();
+      await switching;
+      await vi.advanceTimersByTimeAsync(1000);
+
+      expect(store.rows.get('p0/2026-10')?.incomes[0].amount).toBe(3333);
+      expect(component.budget().month).toBe('2026-11');
+      expect(store.rows.has('p0/2026-11')).toBe(false); // carried over only, not saved
+      expect(component.budget().incomes[0].amount).toBe(3333); // carried from the saved October
+    });
+
+    it('saves at once when the app goes to the background', async () => {
+      await openShared();
+      component.setItem('incomes', 0, 'amount', '3100');
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.rows.get('p0/2026-10')?.incomes[0].amount).toBe(3100);
+      delete (document as { visibilityState?: unknown }).visibilityState;
+    });
+
+    it('does not save while the app is in front without a typing pause', async () => {
+      await openShared();
+      component.setItem('incomes', 0, 'amount', '3100');
+      document.dispatchEvent(new Event('visibilitychange')); // visible
+      await vi.advanceTimersByTimeAsync(100);
+      expect(store.saves).toHaveLength(0);
+    });
   });
 
   it('opens the newest month and carries it over into the next one', async () => {

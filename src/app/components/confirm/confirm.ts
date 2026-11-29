@@ -3,6 +3,7 @@ import { Component, Injectable, signal } from '@angular/core';
 interface Question {
   message: string;
   confirmLabel: string;
+  cancelLabel: string;
   resolve: (answer: boolean) => void;
 }
 
@@ -11,9 +12,10 @@ interface Question {
 export class ConfirmService {
   readonly question = signal<Question | null>(null);
 
-  ask(message: string, confirmLabel = 'OK'): Promise<boolean> {
+  // Escape, a tap next to the dialog and the cancel button answer false
+  ask(message: string, confirmLabel = 'OK', cancelLabel = 'Abbrechen'): Promise<boolean> {
     this.question()?.resolve(false);
-    return new Promise((resolve) => this.question.set({ message, confirmLabel, resolve }));
+    return new Promise((resolve) => this.question.set({ message, confirmLabel, cancelLabel, resolve }));
   }
 
   answer(value: boolean) {
@@ -33,7 +35,7 @@ export class ConfirmService {
                  role="alertdialog" aria-modal="true" animate.enter="anim-dialog-in" animate.leave="anim-dialog-out" (click)="$event.stopPropagation()">
           <p>{{ q.message }}</p>
           <div class="flex justify-end gap-2">
-            <button class="px-4 py-2 rounded-lg hover:bg-gray-300 transition-colors" (click)="confirm.answer(false)">Abbrechen</button>
+            <button class="px-4 py-2 rounded-lg hover:bg-gray-300 transition-colors" (click)="confirm.answer(false)">{{ q.cancelLabel }}</button>
             <button class="px-4 py-2 rounded-lg shadow bg-red-600 hover:bg-red-500 text-white transition-colors" (click)="confirm.answer(true)">{{ q.confirmLabel }}</button>
           </div>
         </section>

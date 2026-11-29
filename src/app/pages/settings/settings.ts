@@ -1,6 +1,6 @@
 import { Component, OnInit, WritableSignal, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { PasskeyListItem } from '@supabase/supabase-js';
 import { PageHeader } from '../../components/page-header/page-header';
 import { RecoveryCode } from '../../components/recovery-code/recovery-code';
@@ -74,6 +74,13 @@ export class Settings implements OnInit {
   readonly cryptoMessage = signal('');
   readonly cryptoError = signal('');
 
+  // Account
+  displayName = '';
+  deleteConfirm = '';
+  readonly deleting = signal(false);
+  readonly accountMessage = signal('');
+  readonly accountError = signal('');
+
   readonly busy = signal(false);
 
   constructor(
@@ -84,6 +91,7 @@ export class Settings implements OnInit {
     readonly theme: ThemeService,
     readonly navSide: NavSideService,
     route: ActivatedRoute,
+    private router: Router,
   ) {
     // Coming from "forgot password" on the login page
     this.passwordHint.set(route.snapshot.queryParamMap.has('password'));
@@ -92,10 +100,65 @@ export class Settings implements OnInit {
   async ngOnInit() {
     const { data } = await this.supabase.client.auth.getSession();
     this.email = data.session?.user.email ?? '';
+    this.displayName = (data.session?.user.user_metadata?.['display_name'] as string | undefined) ?? '';
+    void this.loadName();
     void this.vault.restore();
     this.passkeySupported.set(await this.passkeys.supported());
     this.secondFactor.set(await this.supabase.secondFactor());
     await this.loadPasskeys();
+  }
+
+  // --- Account ---
+
+  // The name the household members see comes from the profile
+  private async loadName() {
+    const userId = await this.supabase.userId();
+    if (!userId) return;
+    const { data } = await this.supabase.client.from('profiles').select('display_name').eq('id', userId).maybeSingle();
+    const name = (data as { display_name: string | null } | null)?.display_name;
+    if (name) this.displayName = name;
+  }
+
+  async saveName() {
+    const name = this.displayName.trim();
+    this.accountMessage.set('');
+    if (!name) {
+      this.accountError.set('Bitte einen Namen eingeben.');
+      return;
+    }
+    await runBusy(this.busy, async () => {
+      const userId = await this.supabase.userId();
+      if (!userId) throw new Error('Nicht angemeldet');
+      // The login data hold the name the members see when there is no profile row
+      const meta = await this.supabase.client.auth.updateUser({ data: { display_name: name } });
+      if (meta.error) throw meta.error;
+      const { data, error } = await this.supabase.client.from('profiles').update({ display_name: name }).eq('id', userId).select('id');
+      if (error) throw error;
+      if (!data?.length) {
+        // Nothing changed: fine without a profile row, an error if the row is there but stays as it was
+        const { data: row } = await this.supabase.client.from('profiles').select('display_name').eq('id', userId).maybeSingle();
+        if (row) throw new Error('Der Name konnte nicht gespeichert werden.');
+      }
+      this.displayName = name;
+      this.accountMessage.set('Name gespeichert.');
+    }, this.accountError);
+  }
+
+  cancelDelete() {
+    this.deleting.set(false);
+    this.deleteConfirm = '';
+    this.accountError.set('');
+  }
+
+  async deleteAccount() {
+    if (this.deleteConfirm.trim().toUpperCase() !== 'LÖSCHEN') return;
+    await runBusy(this.busy, async () => {
+      const { error } = await this.supabase.client.rpc('delete_own_account');
+      if (error) throw new Error(`Das Konto konnte nicht gelöscht werden (${errorMessage(error)}).`);
+      // The login no longer exists: only end it on this device (also removes the stored keys)
+      await this.supabase.client.auth.signOut({ scope: 'local' });
+      this.router.navigate(['/login']);
+    }, this.accountError);
   }
 
   // --- Encryption ---

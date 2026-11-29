@@ -32,7 +32,7 @@ describe('summarize', () => {
   });
 
   it('follows debts and savings across the months of a year', () => {
-    const summary = summarize({ kind: 'year', year: 2026 }, [NOVEMBER, OCTOBER]);
+    const summary = summarize({ kind: 'year', year: 2026 }, [NOVEMBER, OCTOBER], '2026-11');
 
     expect(summary.months.map((m) => m.month)).toEqual(['2026-10', '2026-11']);
     expect(summary.startBalance).toBe(200);
@@ -51,16 +51,38 @@ describe('summarize', () => {
   });
 
   it('reports months whose planned expenses are not covered and ignores other years', () => {
-    const broke = { ...OCTOBER, month: '2026-12', startBalance: 0, incomes: [{ name: 'Lohn', amount: 1000 }] };
-    const summary = summarize({ kind: 'year', year: 2026 }, [broke, { ...OCTOBER, month: '2025-12' }]);
-    expect(summary.months.length).toBe(1);
+    const broke = { ...OCTOBER, month: '2026-12', startBalance: 0, carryOverride: 0, incomes: [{ name: 'Lohn', amount: 1000 }] };
+    const summary = summarize({ kind: 'year', year: 2026 }, [broke, { ...OCTOBER, month: '2027-01' }], '2026-12');
+    expect(summary.months.map((m) => m.month)).toEqual(['2026-12']);
     expect(summary.uncoveredMonths).toEqual(['2026-12']);
   });
 
-  it('is empty when no month is saved', () => {
-    const summary = summarize({ kind: 'month', month: '2027-01' }, [OCTOBER]);
+  it('counts unsaved months as carried over, like the month view, up to the current month', () => {
+    const summary = summarize({ kind: 'year', year: 2026 }, [OCTOBER], '2026-12');
+    expect(summary.months.map((m) => [m.month, m.carried])).toEqual([['2026-10', false], ['2026-11', true], ['2026-12', true]]);
+    // November as the month view shows it: carried over from October
+    expect(summary.months[1].startBalance).toBe(NOVEMBER.startBalance);
+    expect(summary.months[1].endBalance).toBe(summarize({ kind: 'month', month: '2026-11' }, [OCTOBER, NOVEMBER]).endBalance);
+    expect(summary.income).toBe(9000);
+
+    // Months after today have not happened yet
+    expect(summarize({ kind: 'year', year: 2026 }, [OCTOBER], '2026-11').months.map((m) => m.month)).toEqual(['2026-10', '2026-11']);
+    // A single month shows what the month view shows, also in the future
+    const january = summarize({ kind: 'month', month: '2027-01' }, [OCTOBER], '2026-11');
+    expect(january.months.map((m) => [m.month, m.carried])).toEqual([['2027-01', true]]);
+  });
+
+  it('carries the whole year over from a month of the year before', () => {
+    const summary = summarize({ kind: 'year', year: 2027 }, [OCTOBER], '2027-03');
+    expect(summary.months.map((m) => m.month)).toEqual(['2027-01', '2027-02', '2027-03']);
+    expect(summary.months.every((m) => m.carried)).toBe(true);
+  });
+
+  it('is empty when no month is saved before or in the period', () => {
+    const summary = summarize({ kind: 'month', month: '2026-09' }, [OCTOBER]);
     expect(summary.months).toEqual([]);
     expect(summary.endBalance).toBe(0);
+    expect(summarize({ kind: 'year', year: 2026 }, [], '2026-12').months).toEqual([]);
   });
 });
 
@@ -71,11 +93,11 @@ describe('summary export', () => {
       'Ausgaben',
       'Schulden & Sparen',
     ]);
-    expect(summaryTables(summarize({ kind: 'year', year: 2026 }, [OCTOBER])).map((t) => t.title)).toContain('Monate');
+    expect(summaryTables(summarize({ kind: 'year', year: 2026 }, [OCTOBER], '2026-10')).map((t) => t.title)).toContain('Monate');
   });
 
   it('puts plan and visibility on the first sheet', () => {
-    const sheets = summarySheets(summarize({ kind: 'year', year: 2026 }, [OCTOBER, NOVEMBER]), {
+    const sheets = summarySheets(summarize({ kind: 'year', year: 2026 }, [OCTOBER, NOVEMBER], '2026-11'), {
       planName: 'Wir',
       visibility: 'Haushalt „Wir zwei“',
     });

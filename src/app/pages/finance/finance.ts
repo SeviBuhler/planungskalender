@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { MonthBudget, PriorityKind, allocate, budgetFor, computedCarry, expenseTotal, resolveCarry } from '../../features/finance/allocate';
 import { currentMonth, nextMonth, previousMonth } from '../../features/finance/month';
-import { BudgetStore, FinancePlan } from '../../features/finance/budget-store';
+import { BudgetConflict, BudgetStore, FinancePlan } from '../../features/finance/budget-store';
 import { Household, HouseholdStore } from '../../features/households/household-store';
 import { ConfirmService } from '../../components/confirm/confirm';
 import { Select, SelectOption } from '../../components/select/select';
@@ -46,6 +46,8 @@ const rememberedPlan = () => readSetting(SELECTED_PLAN_KEY);
 @Component({
   selector: 'app-finance',
   imports: [NgTemplateOutlet, PageHeader, TitlePicker, FormsModule, RouterLink, Select, FinanceSummary, IconButton, SelectAll],
+  // Closing the app or switching away saves at once instead of after the typing pause
+  host: { '(document:visibilitychange)': 'onVisibilityChange()', '(window:pagehide)': 'flushSave()' },
   templateUrl: './finance.html',
 })
 export class Finance implements OnDestroy {
@@ -102,6 +104,10 @@ export class Finance implements OnDestroy {
   });
 
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
+  // Saves run one after the other, each with the version the one before returned
+  private saving: Promise<void> = Promise.resolve();
+  // Version of the open month on the server (null: not saved yet), to notice changes by others
+  private version: string | null = null;
   private loadToken = 0;
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -111,7 +117,11 @@ export class Finance implements OnDestroy {
   }
 
   ngOnDestroy() {
-    this.flushSave();
+    void this.flushSave();
+  }
+
+  onVisibilityChange() {
+    if (document.visibilityState === 'hidden') void this.flushSave();
   }
 
   chf(value: number): string {
@@ -235,6 +245,7 @@ export class Finance implements OnDestroy {
       if (!plan || !(await this.confirm.ask(`Plan „${plan.name}“ mit allen Monaten löschen?`, 'Löschen'))) return;
       clearTimeout(this.saveTimer);
       this.saveTimer = undefined;
+      await this.saving; // a save still on its way would otherwise land after the delete
       try {
         await this.store.deletePlan(plan.id);
         await this.reloadLists();
@@ -253,16 +264,28 @@ export class Finance implements OnDestroy {
   }
 
   async openMonth(month: string) {
+    if (!this.plan()) return;
+    await this.flushSave();
+    await this.loadMonth(month);
+  }
+
+  private async loadMonth(month: string) {
     const plan = this.plan();
     if (!plan) return;
-    await this.flushSave();
     const token = ++this.loadToken;
     if (this.state() !== 'ready') this.state.set('loading');
 
     try {
-      const { budget, carry } = await this.findBudget(plan.id, month);
+      const { budget, carry, version } = await this.findBudget(plan.id, month);
       if (token !== this.loadToken) return; // a newer month or plan was opened meanwhile
+      // Typed in the old month while this one loaded: save that first, it may change the carry-over
+      if (this.saveTimer !== undefined) {
+        await this.flushSave();
+        if (token === this.loadToken) await this.loadMonth(month);
+        return;
+      }
       this.budget.set(budget);
+      this.version = version;
       this.computedCarry.set(carry);
       this.saveState.set('idle');
       this.state.set('ready');
@@ -273,9 +296,10 @@ export class Finance implements OnDestroy {
 
   // The carry-over runs through all months before, so they are all loaded. A month without data
   // is carried over from the last saved month before it.
-  private async findBudget(planId: string, month: string): Promise<{ budget: MonthBudget; carry: number }> {
-    const resolved = resolveCarry(await this.store.loadUntil(planId, month));
-    return { budget: budgetFor(month, resolved) ?? emptyBudget(month), carry: computedCarry(month, resolved) };
+  private async findBudget(planId: string, month: string): Promise<{ budget: MonthBudget; carry: number; version: string | null }> {
+    const { budgets, version } = await this.store.loadForEditing(planId, month);
+    const resolved = resolveCarry(budgets);
+    return { budget: budgetFor(month, resolved) ?? emptyBudget(month), carry: computedCarry(month, resolved), version };
   }
 
   goToPreviousMonth() {
@@ -293,19 +317,45 @@ export class Finance implements OnDestroy {
     this.saveTimer = setTimeout(() => this.flushSave(), SAVE_DELAY_MS);
   }
 
-  private async flushSave() {
-    if (this.saveTimer === undefined) return;
-    clearTimeout(this.saveTimer);
-    this.saveTimer = undefined;
-    const plan = this.plan();
-    if (!plan) return;
+  flushSave(): Promise<void> {
+    if (this.saveTimer !== undefined) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = undefined;
+      const plan = this.plan();
+      // The month as it is now: a month opened meanwhile must not be saved in its place
+      const budget = this.budget();
+      if (plan) this.saving = this.saving.then(() => this.save(plan.id, budget));
+    }
+    return this.saving;
+  }
+
+  private async save(planId: string, budget: MonthBudget, force = false): Promise<void> {
     try {
-      await this.store.save(plan.id, this.budget());
+      const version = await this.store.save(planId, budget, this.version, force);
+      // The version belongs to the open month; it only changes while that month is open
+      if (this.plan()?.id === planId && this.budget().month === budget.month) this.version = version;
       this.saveState.set('saved');
     } catch (error) {
+      if (error instanceof BudgetConflict && !force) return this.resolveConflict(planId, budget);
       this.saveState.set('error');
       this.errorText.set(errorMessage(error));
     }
+  }
+
+  // Someone else saved this month meanwhile (household plan): keep one of the two versions.
+  // Closing the question keeps mine, so nothing typed is lost by accident.
+  private async resolveConflict(planId: string, budget: MonthBudget): Promise<void> {
+    const loadTheirs = await this.confirm.ask(
+      `Jemand anderes hat ${this.monthLabel()} inzwischen geändert. Die neue Version laden (deine letzten Änderungen gehen verloren) oder deine behalten und die andere überschreiben?`,
+      'Neue Version laden',
+      'Meine behalten'
+    );
+    const stillOpen = this.plan()?.id === planId && this.budget().month === budget.month;
+    if (!loadTheirs) return this.save(planId, stillOpen ? this.budget() : budget, true);
+    if (!stillOpen) return;
+    clearTimeout(this.saveTimer);
+    this.saveTimer = undefined;
+    await this.loadMonth(budget.month); // not openMonth: it waits for the saves, and this is one of them
   }
 
   private fail(error: unknown) {
