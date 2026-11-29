@@ -29,6 +29,7 @@
   --color-accent-soft: var(--color-fuchsia-100); /* hover on light buttons */
   --color-accent-softer: var(--color-fuchsia-50);
   --color-highlight: var(--color-indigo-50); /* today, selected row */
+  --color-link: var(--color-indigo-700); /* text buttons and links on cards */
   --color-danger: var(--color-red-700); /* delete buttons, error text */
   --color-danger-soft: var(--color-red-100);
   --color-danger-softer: var(--color-red-50);
@@ -61,6 +62,7 @@
   --color-accent-soft: color-mix(in oklab, var(--color-fuchsia-500) 30%, var(--color-raised));
   --color-accent-softer: color-mix(in oklab, var(--color-fuchsia-500) 18%, var(--color-raised));
   --color-highlight: color-mix(in oklab, var(--color-indigo-400) 22%, var(--color-surface));
+  --color-link: var(--color-indigo-300);
   --color-danger: var(--color-red-300);
   --color-danger-soft: color-mix(in oklab, var(--color-red-500) 28%, var(--color-raised));
   --color-danger-softer: color-mix(in oklab, var(--color-red-500) 16%, var(--color-raised));

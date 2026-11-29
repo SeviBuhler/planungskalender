@@ -88,7 +88,7 @@ export const GLASS = 'bg-white/70 backdrop-blur-xl backdrop-saturate-150 shadow-
             </a>
           }
           <div class="my-1 h-px bg-black/5 dark:bg-white/10" role="separator"></div>
-          <button role="menuitem" type="button" [class]="itemClass + ' text-red-600'" (click)="logout()">
+          <button role="menuitem" type="button" [class]="itemClass + ' text-red-600 dark:text-red-400'" (click)="logout()">
             <svg class="size-5 shrink-0 md:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" [innerHTML]="icons.logout"></svg>Abmelden
           </button>
         </div>

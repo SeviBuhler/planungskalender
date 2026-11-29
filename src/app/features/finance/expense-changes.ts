@@ -28,14 +28,17 @@ export function monthlyChanges(opened: PlannedExpense[], origins: number[], curr
   return changes;
 }
 
-// The same changes in a later month: an expense is found there by its old name, so amounts that
-// month has on its own for other expenses stay. Returns null when nothing changes in that month.
+// The same changes in a later month. An expense is found there by its old name, amount and count,
+// so one that month has with its own amount (a planned rent increase) stays as it is, and of two
+// with the same name the matching one changes. Returns null when nothing changes in that month.
 export function applyChanges(budget: MonthBudget, changes: ExpenseChange[]): MonthBudget | null {
   let expenses = [...budget.expenses];
   let changed = false;
   for (const { before, after } of changes) {
-    const index = before ? expenses.findIndex((e) => monthly(e) && key(e) === key(before)) : -1;
-    if (before && index < 0) continue; // that month does not have it (any more)
+    const index = before
+      ? expenses.findIndex((e) => monthly(e) && key(e) === key(before) && e.amountPerUnit === before.amountPerUnit && e.quantity === before.quantity)
+      : -1;
+    if (before && index < 0) continue; // that month does not have it (any more), or has its own amount
     if (before && after) {
       const updated = { ...expenses[index], name: after.name, amountPerUnit: after.amountPerUnit, quantity: after.quantity };
       if (same(updated, expenses[index])) continue;

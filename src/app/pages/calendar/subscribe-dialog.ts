@@ -47,7 +47,7 @@ import { errorMessage } from '../../services/error-message';
             Deine Termine sind verschlüsselt, deshalb heisst im Abo jeder Termin nur „Termin“. Titel zeigen kannst du unter
             Optionen → Verschlüsselung einschalten.
           </p>
-          <p class="text-xs text-danger">Wer den Link kennt, sieht deine Termine. Teile ihn nicht. Erneuern macht den alten Link ungültig.</p>
+          <p class="text-xs text-red-800 dark:text-red-300">Wer den Link kennt, sieht deine Termine. Teile ihn nicht. Erneuern macht den alten Link ungültig.</p>
           <div class="flex flex-wrap gap-2 justify-end">
             <button class="mr-auto px-4 py-2 rounded-lg text-danger hover:bg-danger-soft" (click)="remove()">Link löschen</button>
             <button class="btn-ghost" (click)="renew(true)">Link erneuern</button>

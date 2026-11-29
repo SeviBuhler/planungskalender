@@ -326,9 +326,13 @@ export class Finance implements OnDestroy {
   applyToFollowing() {
     return this.locked(async () => {
       const plan = this.plan();
-      const changes = this.expenseChanges();
-      if (!plan || changes.length === 0) return;
+      if (!plan) return;
       await this.flushSave();
+      // Not if this month could not be saved; after loading someone else's version there is nothing left
+      if (this.saveState() === 'error') return;
+      const changes = this.expenseChanges();
+      const expenses = this.budget().expenses;
+      if (changes.length === 0) return;
       let count = 0;
       try {
         for (const month of this.laterMonths()) {
@@ -343,8 +347,12 @@ export class Finance implements OnDestroy {
         this.saveState.set('error');
         return;
       }
-      this.trackExpenses(this.budget());
-      this.followingNote.set(count === 0 ? 'Die Folgemonate hatten diese Ausgaben schon so.' : count === 1 ? 'In 1 Folgemonat übernommen.' : `In ${count} Folgemonate übernommen.`);
+      // Typed meanwhile: those changes are offered again (what was taken over no longer matches there)
+      if (this.budget().expenses === expenses) this.trackExpenses(this.budget());
+      this.followingNote.set(
+        (count === 0 ? 'Kein Folgemonat geändert.' : count === 1 ? 'In 1 Folgemonat übernommen.' : `In ${count} Folgemonate übernommen.`) +
+          ' Ausgaben, die dort einen eigenen Betrag haben, bleiben so.'
+      );
     });
   }
 

@@ -457,16 +457,39 @@ describe('Finance', () => {
       fixture.detectChanges();
 
       expect(store.rows.get('p0/2026-10')!.expenses.map((e) => `${e.name} ${e.amountPerUnit}`)).toEqual(['Miete 1450', 'Velo 300', 'Streaming 15']);
-      // December had its own Handy price and a one-time expense: Handy goes, the one-time one stays
-      expect(store.rows.get('p0/2026-12')!.expenses.map((e) => `${e.name} ${e.amountPerUnit}`)).toEqual(['Miete 1450', 'Zahnarzt 200', 'Streaming 15']);
-      // February: only Miete matched by name gets the new amount; there was no Handy to remove
-      expect(store.rows.get('p0/2027-02')!.expenses.map((e) => `${e.name} ${e.amountPerUnit}`)).toEqual(['Miete 1450', 'Streaming 15']);
+      // December had its own Handy price: that stays, like its one-time expense
+      expect(store.rows.get('p0/2026-12')!.expenses.map((e) => `${e.name} ${e.amountPerUnit}`)).toEqual(['Miete 1450', 'Handy 25', 'Zahnarzt 200', 'Streaming 15']);
+      // February already plans a higher rent: it keeps it and only gets the new expense
+      expect(store.rows.get('p0/2027-02')!.expenses.map((e) => `${e.name} ${e.amountPerUnit}`)).toEqual(['Miete 1500', 'Streaming 15']);
       expect(offer()).toBeUndefined();
-      expect(fixture.nativeElement.textContent).toContain('In 2 Folgemonate übernommen.');
+      expect(fixture.nativeElement.textContent).toContain('In 2 Folgemonate übernommen. Ausgaben, die dort einen eigenen Betrag haben, bleiben so.');
 
       // A month in between that was never saved copies October anyway
       await component.goToNextMonth();
       expect(component.budget().expenses.map((e) => e.name)).toEqual(['Miete', 'Streaming']);
+    });
+
+    it('does not take changes over when this month could not be saved, and keeps what was typed meanwhile', async () => {
+      await open();
+      component.setItem('expenses', 0, 'amountPerUnit', 1450);
+      const save = store.save.bind(store);
+      const failing = vi.spyOn(store, 'save').mockRejectedValueOnce(new Error('offline'));
+      await component.applyToFollowing();
+      expect(component.saveState()).toBe('error');
+      expect(store.rows.get('p0/2026-12')!.expenses[0].amountPerUnit).toBe(1400);
+      failing.mockImplementation(save);
+
+      // A change typed while the later months are saved stays offered
+      const load = store.loadVersioned.bind(store);
+      vi.spyOn(store, 'loadVersioned').mockImplementation(async (planId, month) => {
+        if (month === '2026-12') component.setItem('expenses', 1, 'amountPerUnit', 35);
+        return load(planId, month);
+      });
+      component.setItem('expenses', 0, 'amountPerUnit', 1460);
+      await component.applyToFollowing();
+      expect(store.rows.get('p0/2026-12')!.expenses[0].amountPerUnit).toBe(1460);
+      fixture.detectChanges();
+      expect(offer()).toBeDefined();
     });
 
     it('says so when a later month was changed by someone else meanwhile, and keeps the offer', async () => {

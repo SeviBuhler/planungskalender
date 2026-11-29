@@ -19,13 +19,13 @@
                  class="absolute inset-x-0 top-full mt-1 z-50 max-w-sm rounded-lg bg-raised text-fg shadow-lg p-3 text-sm">
                 <p>Preise und Aktionen kommen von den Websites und Apps der Läden, ohne Gewähr.</p>
                 <p class="mt-2">Bei jedem Artikel auf der Liste siehst du den günstigsten Preis deiner Läden.</p>
-                <button type="button" class="mt-2 block ml-auto px-3 py-1 rounded-lg text-indigo-700 hover:bg-surface" (click)="menu.set(null)">OK</button>
+                <button type="button" class="mt-2 block ml-auto px-3 py-1 rounded-lg text-link hover:bg-surface" (click)="menu.set(null)">OK</button>
             </div>
         }
         @if (menu() === 'stores') {
             <div animate.enter="anim-drop-in" role="group" aria-label="Meine Läden"
                  class="absolute right-0 top-full mt-1 z-50 w-64 rounded-xl bg-raised text-fg shadow-2xl ring-1 ring-black/5 p-2 text-sm">
-                <p class="px-2 pt-1 pb-1.5 text-xs font-semibold uppercase tracking-wider text-brand">Meine Läden</p>
+                <p class="px-2 pt-1 pb-1.5 text-xs font-semibold uppercase tracking-wider text-brand dark:text-brand-soft">Meine Läden</p>
                 @for (c of allChains; track c.id) {
                     <label class="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-accent-soft">
                         <input type="checkbox" class="accent-indigo-600" [checked]="chosen(c.id)" (change)="toggleChain(c.id)" />
@@ -42,7 +42,7 @@
         <div class="flex gap-1.5 overflow-x-auto" role="radiogroup" aria-label="Laden">
             @for (o of chainOptions(); track o.value) {
                 <button type="button" role="radio" [attr.aria-checked]="chainFilter() === o.value" (click)="chainFilter.set($any(o.value))"
-                        [class]="'shrink-0 rounded-full px-3 py-1 text-sm ' + (chainFilter() === o.value ? 'bg-brand text-white font-semibold' : 'bg-raised text-fg hover:bg-accent-soft')">{{ o.label }}</button>
+                        [class]="'shrink-0 rounded-full px-3 py-1 text-sm ' + (chainFilter() === o.value ? 'bg-brand text-white font-semibold' : 'bg-raised text-indigo-900 dark:text-sky-100 hover:bg-accent-soft')">{{ o.label }}</button>
             }
         </div>
     }
@@ -54,7 +54,7 @@
     @if (stores.chains().length > 0) {
         <div class="flex flex-col gap-2 max-md:min-h-0 max-md:flex-1">
             @if (failedChains().length > 0) {
-                <p class="text-xs text-warn-ink">Gerade nicht erreichbar: {{ failedChains().join(', ') }}</p>
+                <p class="text-xs text-amber-800 dark:text-amber-200">Gerade nicht erreichbar: {{ failedChains().join(', ') }}</p>
             }
             @if (loading()) {
                 <p class="py-4 text-center text-sm">Lade Aktionen…</p>

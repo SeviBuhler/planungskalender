@@ -53,13 +53,14 @@ class FakeShoppingStore {
     this.items.push(item);
     return { ...item };
   }
-  async updateItem(id: string, changes: { name?: string; quantity?: string | null; checked?: boolean }) { this.reach();
+  async updateItem(id: string, changes: { name?: string; quantity?: string | null; checked?: boolean; checkedAt?: string | null }) { this.reach();
     if (this.failNextUpdate) {
       this.failNextUpdate = false;
       throw new Error('offline');
     }
     const product = changes.name !== undefined ? { productCode: null, imageUrl: null } : {};
-    this.items = this.items.map((i) => (i.id === id ? { ...i, ...changes, ...product } : i));
+    const checkedAt = changes.checked === undefined ? {} : { checkedAt: changes.checked ? (changes.checkedAt ?? 'now') : null };
+    this.items = this.items.map((i) => (i.id === id ? { ...i, ...changes, ...product, ...checkedAt } : i));
   }
   failDelete = false;
   async deleteItem(id: string) { this.reach();
@@ -585,6 +586,46 @@ describe('Shopping', () => {
       component.onOnline();
       await vi.waitFor(() => expect(component.offline.pending()).toEqual([]));
       expect(store.items.map((i) => i.name)).toEqual(['Brot']);
+    });
+
+    it('keeps each list apart when switching lists without reception', async () => {
+      store.lists = [{ id: 'l1', name: 'Migros', ownerId: ME, householdId: null }, { id: 'l2', name: 'Coop', ownerId: ME, householdId: null }];
+      store.items = [
+        { id: 'a', listId: 'l1', name: 'Milch', quantity: null, checked: false, createdAt: '1', checkedAt: null, productCode: null, imageUrl: null },
+        { id: 'b', listId: 'l2', name: 'Brot', quantity: null, checked: false, createdAt: '2', checkedAt: null, productCode: null, imageUrl: null },
+      ];
+      store.lists.push({ id: 'l3', name: 'Neu', ownerId: ME, householdId: null });
+      await create();
+      fixture.detectChanges();
+      await component.selectList('l2');
+      fixture.detectChanges();
+      await component.selectList('l1');
+      fixture.detectChanges();
+      store.noReception = true;
+      await component.selectList('l2');
+      fixture.detectChanges();
+      expect(component.items().map((i) => i.name)).toEqual(['Brot']);
+      await component.selectList('l1');
+      fixture.detectChanges();
+      expect(component.items().map((i) => i.name)).toEqual(['Milch']);
+      // Never opened on this device: an error, not the items of another list
+      await component.selectList('l3');
+      fixture.detectChanges();
+      expect(component.items()).toEqual([]);
+      expect(component.state()).toBe('error');
+      expect(localStorage.getItem('fortwo.shoppingOffline')).not.toContain('"l3":[');
+    });
+
+    it('sends what waited with the next change once reception is back, even without an online event', async () => {
+      await openList();
+      store.noReception = true;
+      await component.toggle(component.items()[0]);
+      const checkedAt = component.items()[0].checkedAt;
+      store.noReception = false;
+      await add('Butter');
+      await vi.waitFor(() => expect(component.offline.pending()).toEqual([]));
+      expect(store.items.find((i) => i.id === 'a')).toMatchObject({ checked: true, checkedAt });
+      expect(store.items.some((i) => i.name === 'Butter')).toBe(true);
     });
 
     it('forgets the kept lists when another user logs in on this device', async () => {

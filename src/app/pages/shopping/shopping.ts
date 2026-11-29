@@ -94,6 +94,8 @@ export class Shopping implements OnDestroy {
   ];
 
   readonly items = signal<ShoppingItem[]>([]);
+  // The list the shown items belong to; while another list loads, nothing is kept for it
+  private readonly itemsOf = signal<string | null>(null);
   readonly openItems = computed(() => this.items().filter((i) => !i.checked));
   // Most recently checked first, like a cart that fills up
   readonly checkedItems = computed(() =>
@@ -178,7 +180,7 @@ export class Shopping implements OnDestroy {
     effect(() => {
       const list = this.list();
       const items = this.items();
-      if (list && this.state() === 'ready') this.offline.saveItems(list.id, items);
+      if (list && this.itemsOf() === list.id) this.offline.saveItems(list.id, items);
     });
     // Focus the name as soon as a row switches to editing
     effect(() => this.editInput()?.nativeElement.focus());
@@ -245,6 +247,7 @@ export class Shopping implements OnDestroy {
     const list = this.lists().find((l) => l.id === id);
     if (!list) return;
     this.clearToasts(); // "Rückgängig" belongs to the list it was shown for
+    if (this.list()?.id !== list.id) this.showItems(null, []);
     this.list.set(list);
     this.panel.set('none');
     this.editingId.set(null);
@@ -283,22 +286,25 @@ export class Shopping implements OnDestroy {
       const { dropped } = await this.offline.flush();
       if (dropped > 0) this.errorText.set(dropped === 1 ? 'Eine Änderung von unterwegs konnte nicht gespeichert werden.' : `${dropped} Änderungen von unterwegs konnten nicht gespeichert werden.`);
     }
+    // A newer load or another list replaced this one meanwhile
+    const show = (items: ShoppingItem[]) => token === this.loadToken && this.list()?.id === list.id && this.showItems(list.id, items);
     // Still changes waiting: the list on this device is newer than the one on the server
-    if (this.offline.pending().length > 0) return this.showSaved(list.id, token);
+    const saved = this.offline.savedItems(list.id);
+    if (this.offline.pending().length > 0 && saved) return void show(saved);
     try {
       const items = await this.store.listItems(list.id);
       this.offline.offline.set(false);
-      if (token === this.loadToken) this.items.set(items); // a newer load or list replaced this one meanwhile
+      show(items);
     } catch (error) {
-      if (!isNetworkError(error) || !this.offline.savedItems(list.id)) throw error;
+      if (!isNetworkError(error) || !saved) throw error;
       this.offline.offline.set(true);
-      this.showSaved(list.id, token);
+      show(saved);
     }
   }
 
-  private showSaved(listId: string, token: number) {
-    const saved = this.offline.savedItems(listId);
-    if (saved && token === this.loadToken && this.list()?.id === listId) this.items.set(saved);
+  private showItems(listId: string | null, items: ShoppingItem[]) {
+    this.items.set(items);
+    this.itemsOf.set(listId);
   }
 
   // The + in the header: the most common action, adding an item
@@ -380,7 +386,7 @@ export class Shopping implements OnDestroy {
         this.unsubscribe = undefined;
         await this.reloadLists();
         this.list.set(null);
-        this.items.set([]);
+        this.showItems(null, []);
         this.clearToasts();
         const next = this.lists()[0];
         if (next) {
@@ -607,7 +613,7 @@ export class Shopping implements OnDestroy {
     const checkedAt = checked ? new Date().toISOString() : null;
     this.patchItem(item.id, { checked, checkedAt });
     try {
-      await this.offline.run({ kind: 'update', id: item.id, changes: { checked } });
+      await this.offline.run({ kind: 'update', id: item.id, changes: { checked, checkedAt } });
     } catch (error) {
       this.patchItem(item.id, { checked: item.checked, checkedAt: item.checkedAt });
       this.errorText.set(errorMessage(error));

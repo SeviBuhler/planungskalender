@@ -79,7 +79,7 @@
                 <div class="grid grid-cols-12 gap-2 items-center mb-3">
                     <label class="col-span-12 sm:col-span-6 text-sm flex items-center gap-1.5" for="carry-over">Übertrag Vormonat (CHF)
                         @if (budget().carryOverride !== null) {
-                            <span class="inline-flex items-center gap-1 px-1.5 rounded bg-amber-200 text-warn-ink text-xs font-semibold" title="Manuell gesetzt, gilt auch für die folgenden Monate">
+                            <span class="inline-flex items-center gap-1 px-1.5 rounded bg-amber-200 text-amber-900 text-xs font-semibold" title="Manuell gesetzt, gilt auch für die folgenden Monate">
                                 <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z" /></svg>
                                 manuell
                             </span>
@@ -87,7 +87,7 @@
                     </label>
                     <input id="carry-over" class="col-span-7 sm:col-span-4 p-2 rounded bg-entry text-right text-base" appSelectAll type="number" [ngModel]="budget().startBalance" (ngModelChange)="setCarry($event)" />
                     @if (budget().carryOverride !== null) {
-                        <button class="col-span-5 sm:col-span-2 px-2 py-2 rounded-lg text-xs font-semibold text-indigo-700 hover:bg-accent-soft" (click)="resetCarry()"
+                        <button class="col-span-5 sm:col-span-2 px-2 py-2 rounded-lg text-xs font-semibold text-link hover:bg-accent-soft" (click)="resetCarry()"
                                 [title]="'Zurück zum Saldo des Vormonats: ' + chf(computedCarry()) + ' CHF'">Zurücksetzen</button>
                     }
                 </div>
@@ -166,7 +166,7 @@
                          class="absolute inset-x-0 -top-1 z-50 max-w-sm rounded-lg bg-raised text-fg shadow-lg p-3 text-sm">
                         <p>Was nach den Ausgaben übrig ist, geht von oben nach unten an die Positionen, jeweils bis zur Wunschzahlung. Leer lassen heisst: so viel wie möglich.</p>
                         <p class="mt-2">Schulden und Sparziele kannst du beliebig mischen und mit ▲ ▼ umsortieren.</p>
-                        <button type="button" class="mt-2 block ml-auto px-3 py-1 rounded-lg text-indigo-700 hover:bg-surface" (click)="priorityInfo.set(false)">OK</button>
+                        <button type="button" class="mt-2 block ml-auto px-3 py-1 rounded-lg text-link hover:bg-surface" (click)="priorityInfo.set(false)">OK</button>
                     </div>
                     </div>
                 }
@@ -245,7 +245,7 @@
         @for (h of financeHouseholds(); track h.id) {
             <label class="flex items-center gap-2"><input type="radio" name="household" [value]="h.id" [(ngModel)]="householdChoice" /> Haushalt „{{ h.name }}“ ({{ h.memberCount }} {{ h.memberCount === 1 ? 'Mitglied' : 'Mitglieder' }})</label>
         }
-        <a class="text-indigo-700 underline" routerLink="/households">Haushalte verwalten</a>
+        <a class="text-link underline" routerLink="/households">Haushalte verwalten</a>
     </fieldset>
     @if (errorText()) {
         <p class="error-box">{{ errorText() }}</p>

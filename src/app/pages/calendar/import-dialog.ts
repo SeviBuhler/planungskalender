@@ -59,7 +59,7 @@ const formatDate = (d: Date) => d.toLocaleDateString('de-CH', { day: 'numeric', 
                 <p class="text-muted">{{ r.truncatedSeries }} Serien ohne Ende werden bis {{ futureYears }} Jahre im Voraus übernommen.</p>
               }
               @if (r.unknownZones.length) {
-                <p class="text-warn-ink">Unbekannte Zeitzone {{ r.unknownZones.join(', ') }}: diese Zeiten werden als Ortszeit gelesen.</p>
+                <p class="text-amber-800 dark:text-amber-200">Unbekannte Zeitzone {{ r.unknownZones.join(', ') }}: diese Zeiten werden als Ortszeit gelesen.</p>
               }
             </div>
             @if (r.events.length) {

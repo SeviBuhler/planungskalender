@@ -27,7 +27,7 @@ import { errorMessage } from '../../services/error-message';
         </p>
 
         @if (!push.supported) {
-          <p class="p-2 rounded bg-warn text-warn-ink text-sm">
+          <p class="p-2 rounded bg-warn text-amber-900 dark:text-amber-100 text-sm">
             Auf diesem Gerät sind Mitteilungen nicht möglich. Auf dem iPhone zuerst ForTwo in Safari über
             Teilen → „Zum Home-Bildschirm“ hinzufügen und von dort öffnen.
           </p>
@@ -39,7 +39,7 @@ import { errorMessage } from '../../services/error-message';
             <input type="checkbox" class="size-5 accent-indigo-600" [checked]="on()" [disabled]="busy()" (change)="toggle($any($event.target))" />
           </label>
           @if (push.blocked) {
-            <p class="text-xs text-danger">Mitteilungen sind für ForTwo blockiert. Erlaube sie in den Einstellungen des Browsers bzw. Handys.</p>
+            <p class="text-xs text-red-800 dark:text-red-300">Mitteilungen sind für ForTwo blockiert. Erlaube sie in den Einstellungen des Browsers bzw. Handys.</p>
           }
         }
 

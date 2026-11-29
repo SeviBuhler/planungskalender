@@ -25,15 +25,16 @@ describe('expense changes', () => {
   });
 
   it('applies the changes by name and keeps what the later month has of its own', () => {
-    const later = month([e('Miete', 1400, { note: 'Dauerauftrag' }), e('handy ', 25), e('Zahnarzt', 200, { oneTime: true })]);
+    const later = month([e('Miete', 1400, { note: 'Dauerauftrag' }), e('handy ', 25), e('Zahnarzt', 200, { oneTime: true }), e('Handy', 30)]);
     const result = applyChanges(later, [
       { before: e('Miete', 1400), after: e('Miete neu', 1450) },
       { before: e('Handy', 30), after: null },
       { before: null, after: e('Streaming', 15, { oneTime: undefined }) },
       { before: e('Gym', 60), after: e('Gym', 70) }, // not in that month: left out
     ]);
-    expect(result?.expenses).toEqual([e('Miete neu', 1450, { note: 'Dauerauftrag' }), e('Zahnarzt', 200, { oneTime: true }), { name: 'Streaming', amountPerUnit: 15, quantity: 1 }]);
-    expect(later.expenses).toHaveLength(3); // not changed in place
+    // Handy has its own amount there (25, not 30): it stays
+    expect(result?.expenses).toEqual([e('Miete neu', 1450, { note: 'Dauerauftrag' }), e('handy ', 25), e('Zahnarzt', 200, { oneTime: true }), { name: 'Streaming', amountPerUnit: 15, quantity: 1 }]);
+    expect(later.expenses).toHaveLength(4); // not changed in place
   });
 
   it('returns null when the later month already has it so', () => {
@@ -43,5 +44,12 @@ describe('expense changes', () => {
     expect(applyChanges(month([e('Miete', 1450)]), [{ before: e('Miete', 1450), after: e('Miete', 1450) }])).toBeNull();
     expect(applyChanges(later, [{ before: null, after: e('Streaming', 15) }])).toBeNull();
     expect(applyChanges(later, [{ before: e('Gym', 60), after: null }])).toBeNull();
+  });
+
+  it('changes the matching one of two expenses with the same name', () => {
+    const later = month([e('Krankenkasse', 380), e('Krankenkasse', 290)]);
+    const result = applyChanges(later, [{ before: e('Krankenkasse', 290), after: e('Krankenkasse', 300) }]);
+    expect(result?.expenses).toEqual([e('Krankenkasse', 380), e('Krankenkasse', 300)]);
+    expect(applyChanges(later, [{ before: e('Krankenkasse', 290), after: null }])?.expenses).toEqual([e('Krankenkasse', 380)]);
   });
 });

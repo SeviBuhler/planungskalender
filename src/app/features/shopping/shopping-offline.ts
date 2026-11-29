@@ -1,12 +1,12 @@
 import { Injectable, signal } from '@angular/core';
 import { readSetting, writeSetting } from '../../services/local-setting';
 import { Household } from '../households/household-store';
-import { ShoppingItem, ShoppingList, ShoppingStore } from './shopping-store';
+import { ItemChanges, ShoppingItem, ShoppingList, ShoppingStore } from './shopping-store';
 
 // A change to a list made without reception, sent later in the same order
 export type PendingChange =
   | { kind: 'add'; item: ShoppingItem }
-  | { kind: 'update'; id: string; changes: { name?: string; quantity?: string | null; checked?: boolean } }
+  | { kind: 'update'; id: string; changes: ItemChanges }
   | { kind: 'delete'; id: string }
   | { kind: 'deleteChecked'; listId: string; ids: string[] };
 
@@ -20,6 +20,8 @@ interface Saved {
 }
 
 const KEY = 'fortwo.shoppingOffline';
+// Without an 'online' event (the phone thinks it is online), what waited is tried again after this long
+const RETRY_MS = 15_000;
 
 // fetch failed: no reception, or the server cannot be reached
 export function isNetworkError(error: unknown): boolean {
@@ -37,7 +39,7 @@ export function queueChange(pending: PendingChange[], change: PendingChange): Pe
       const item = (pending[add] as { item: ShoppingItem }).item;
       const next = { ...item, ...change.changes };
       if (change.changes.name !== undefined && change.changes.name !== item.name) Object.assign(next, { productCode: null, imageUrl: null });
-      if (change.changes.checked !== undefined) next.checkedAt = change.changes.checked ? new Date().toISOString() : null;
+      if (change.changes.checked !== undefined) next.checkedAt = change.changes.checked ? (change.changes.checkedAt ?? new Date().toISOString()) : null;
       return pending.map((p, i) => (i === add ? { kind: 'add', item: next } : p));
     }
     return [...pending, change];
@@ -58,6 +60,7 @@ export class ShoppingOffline {
   readonly offline = signal(false);
   private userId: string | null = null;
   private sending: Promise<void> | null = null;
+  private retryTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private store: ShoppingStore) {}
 
@@ -103,7 +106,11 @@ export class ShoppingOffline {
 
   // Sends a change, or keeps it for later when there is no reception. Other errors are passed on.
   async run(change: PendingChange): Promise<void> {
-    if (this.pending().length > 0) return this.keep(change); // keeps the order
+    if (this.pending().length > 0) {
+      this.keep(change); // keeps the order
+      void this.flush(); // reception may be back without anyone noticing
+      return;
+    }
     try {
       await this.send(change);
       this.offline.set(false);
@@ -113,8 +120,17 @@ export class ShoppingOffline {
     }
   }
 
+  private retryLater() {
+    if (this.retryTimer !== undefined) return;
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = undefined;
+      void this.flush();
+    }, RETRY_MS);
+  }
+
   private keep(change: PendingChange) {
     this.offline.set(true);
+    this.retryLater();
     // "Erledigte löschen" later: only the items that were checked here, not ones others checked meanwhile
     const changes: PendingChange[] = change.kind === 'deleteChecked' ? change.ids.map((id) => ({ kind: 'delete', id })) : [change];
     this.pending.update((pending) => changes.reduce(queueChange, pending));
@@ -154,6 +170,7 @@ export class ShoppingOffline {
         this.write((s) => ({ ...s, pending: this.pending() }));
       }
       if (this.pending().length === 0) this.offline.set(false);
+      else this.retryLater();
       return { sent, dropped };
     };
     const result = (this.sending ?? Promise.resolve()).then(run);
@@ -163,6 +180,8 @@ export class ShoppingOffline {
 
   // Logging out: nothing of this user stays on the device
   clear() {
+    clearTimeout(this.retryTimer);
+    this.retryTimer = undefined;
     writeSetting(KEY, null);
     this.pending.set([]);
     this.offline.set(false);

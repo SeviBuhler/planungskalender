@@ -25,7 +25,7 @@
                 @if (shoppingHouseholds().length === 0) {
                     <p class="text-muted">Zum Teilen im Haushalt das Modul „Einkaufsliste“ einschalten.</p>
                 }
-                <a class="text-indigo-700 underline" routerLink="/households">Haushalte verwalten</a>
+                <a class="text-link underline" routerLink="/households">Haushalte verwalten</a>
             </fieldset>
             @if (errorText()) {
                 <p class="error-box">{{ errorText() }}</p>
