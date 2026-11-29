@@ -3,15 +3,19 @@ import { TestBed } from '@angular/core/testing';
 import { Supabase } from './supabase';
 
 // A stand-in for the Supabase client with the parts the second step uses
-function fakeClient(opts: { appMeta?: Record<string, unknown>; userMeta?: Record<string, unknown>; totp?: number; rpcError?: string; refreshError?: string }) {
+function fakeClient(opts: { appMeta?: Record<string, unknown>; userMeta?: Record<string, unknown>; storedMeta?: Record<string, unknown>; offline?: boolean; totp?: number; rpcError?: string; refreshError?: string }) {
   const calls: string[] = [];
+  const user = { app_metadata: opts.appMeta ?? {}, user_metadata: opts.userMeta ?? {} };
   const client = {
     auth: {
-      getSession: async () => ({ data: { session: { user: { app_metadata: opts.appMeta ?? {}, user_metadata: opts.userMeta ?? {} } } } }),
+      // getUser asks the server; the session is what this device stored at the last login or refresh
+      getUser: async () => (opts.offline ? { data: { user: null }, error: { message: 'Failed to fetch' } } : { data: { user }, error: null }),
+      getSession: async () => ({ data: { session: { user: { ...user, app_metadata: opts.storedMeta ?? user.app_metadata } } } }),
       mfa: { listFactors: async () => ({ data: { totp: Array.from({ length: opts.totp ?? 0 }, (_, i) => ({ id: `f${i}` })) } }) },
       refreshSession: async () => {
         calls.push('refresh');
-        return { error: opts.refreshError ? { message: opts.refreshError } : null };
+        if (opts.refreshError) throw new Error(opts.refreshError);
+        return { error: null };
       },
     },
     rpc: async (name: string, args: unknown) => {
@@ -49,6 +53,21 @@ describe('Supabase', () => {
     expect(await service.secondFactor()).toBe('totp');
     use(fakeClient({ totp: 1, appMeta: { mfa_mail: true } }).client);
     expect(await service.secondFactor()).toBe('mail');
+  });
+
+  it('reads the switch fresh from the server, and the stored login only offline', async () => {
+    // Another device switched it on; this device still has the old login stored
+    use(fakeClient({ appMeta: { mfa_mail: true }, storedMeta: {} }).client);
+    expect(await service.secondFactor()).toBe('mail');
+    use(fakeClient({ appMeta: {}, storedMeta: { mfa_mail: true }, offline: true }).client);
+    expect(await service.secondFactor()).toBe('mail');
+  });
+
+  it('counts the switch as changed even when reloading the login fails', async () => {
+    const fake = fakeClient({ refreshError: 'offline' });
+    use(fake.client);
+    await expect(service.setMailCode(false)).resolves.toBeUndefined();
+    expect(fake.calls).toEqual(['set_mail_code:{"enabled":false}', 'refresh']);
   });
 
   it('switches the mail code on the server and loads the new switch', async () => {

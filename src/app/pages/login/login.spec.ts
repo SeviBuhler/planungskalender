@@ -55,7 +55,9 @@ class FakeSupabase {
 
 class FakePasskeys {
   registeredHere = true;
+  signedIn = false;
   async supported() { return false; }
+  async signIn() { this.signedIn = true; }
 }
 
 describe('Login', () => {
@@ -64,6 +66,7 @@ describe('Login', () => {
   let component: Login;
   let navigate: ReturnType<typeof vi.spyOn>;
   let goTo: ReturnType<typeof vi.spyOn>;
+  let passkeys: FakePasskeys;
 
   async function create(query: Record<string, string> = {}) {
     await TestBed.configureTestingModule({
@@ -71,7 +74,7 @@ describe('Login', () => {
       providers: [
         provideRouter([]),
         { provide: Supabase, useValue: supabase },
-        { provide: Passkeys, useValue: new FakePasskeys() },
+        { provide: Passkeys, useValue: passkeys },
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(query) } } },
       ],
     }).compileComponents();
@@ -85,6 +88,32 @@ describe('Login', () => {
   beforeEach(() => {
     localStorage.clear();
     supabase = new FakeSupabase();
+    passkeys = new FakePasskeys();
+  });
+
+  it('opens the app right after a passkey login without second step', async () => {
+    await create();
+    await component.handlePasskey();
+    expect(passkeys.signedIn).toBe(true);
+    expect(goTo).toHaveBeenCalledWith('/calendar');
+  });
+
+  it('asks for the mail code after a passkey login when it is switched on', async () => {
+    await create();
+    supabase.trustState = 'mail-code';
+    supabase.session = { user: { email: 'sevi@example.ch' } };
+    await component.handlePasskey();
+    expect(supabase.calls).toEqual(['otp:sevi@example.ch:create=false']);
+    expect(component.step()).toBe('code');
+    expect(goTo).not.toHaveBeenCalled();
+  });
+
+  it('asks for the app code after a passkey login when the app is set up', async () => {
+    await create();
+    supabase.trustState = 'totp';
+    await component.handlePasskey();
+    expect(component.step()).toBe('totp');
+    expect(goTo).not.toHaveBeenCalled();
   });
 
   it('opens the calendar after a password login without second step', async () => {

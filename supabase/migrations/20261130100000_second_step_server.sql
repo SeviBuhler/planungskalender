@@ -14,13 +14,14 @@
 -- Im Supabase-Dashboard unter "SQL Editor" einmal ausführen, bevor die neue App-Version live geht.
 
 -- Die Anmeldung der laufenden Anfrage genügt dem zweiten Schritt, den die Person gewählt hat.
--- amr im JWT: Objekte mit method (Supabase) oder einfache Strings.
+-- amr im JWT: Objekte mit method (Supabase) oder einfache Strings. Gezählt wird nur, was den
+-- gewählten Schritt wirklich belegt:
 --   Kein zweiter Schritt gewählt: jede Anmeldung genügt.
---   Code per E-Mail: neben dem Passwort ein Nachweis über das Postfach oder ein Passkey.
---     Ein Code aus einer Authenticator-App zählt hier nicht: wer nur das Passwort kennt, könnte
---     sonst selbst eine App einrichten und damit an der E-Mail vorbei.
---   Authenticator-App (bestätigt): aal2, also der App-Code, oder ein Passkey. Postfach und
---     Passwort genügen nicht.
+--   Code per E-Mail: ein Nachweis über das Postfach (Code, Link, Bestätigung, «Passwort vergessen»).
+--     Weder ein App-Code noch ein Passkey zählt: wer nur das Passwort kennt, könnte selbst eine
+--     App oder einen Passkey einrichten und damit an der E-Mail vorbei.
+--   Authenticator-App (bestätigt): aal2, also der App-Code. Ein Passkey zählt aus demselben Grund
+--     nicht, und Postfach oder Passwort genügen nicht.
 -- Ohne Anmeldung (anon) entscheiden die übrigen Regeln.
 create or replace function public.second_step_ok()
 returns boolean
@@ -41,24 +42,15 @@ begin
     into methods
     from jsonb_array_elements(case when jsonb_typeof(claims -> 'amr') = 'array' then claims -> 'amr' else '[]'::jsonb end) m;
 
-    if exists (select 1 from auth.users u where u.id = auth.uid() and u.raw_app_meta_data ->> 'mfa_mail' = 'true') then
-        return exists (
-            select 1 from unnest(methods) m
-            where m is not null and m not in ('password', 'totp', 'mfa/totp', 'anonymous', 'token_refresh')
-        );
+    if exists (select 1 from auth.users u where u.id = auth.uid() and u.raw_app_meta_data -> 'mfa_mail' = 'true'::jsonb) then
+        return methods && array['otp', 'magiclink', 'email/signup', 'recovery', 'invite', 'email_change'];
     end if;
 
     if exists (
         select 1 from auth.mfa_factors f
         where f.user_id = auth.uid() and f.factor_type = 'totp' and f.status = 'verified'
     ) then
-        return coalesce(claims ->> 'aal', '') = 'aal2' or exists (
-            select 1 from unnest(methods) m
-            where m is not null and m not in (
-                'password', 'otp', 'magiclink', 'email/signup', 'recovery', 'invite', 'email_change',
-                'anonymous', 'token_refresh'
-            )
-        );
+        return coalesce(claims ->> 'aal', '') = 'aal2' or methods && array['totp', 'mfa/totp'];
     end if;
 
     return true;
@@ -83,6 +75,9 @@ begin
         if to_regclass('public.' || t) is null then
             continue;
         end if;
+        if not (select c.relrowsecurity from pg_class c where c.oid = to_regclass('public.' || t)) then
+            raise notice 'RLS ist auf public.% ausgeschaltet, die Regel wirkt dort nicht', t;
+        end if;
         execute format('drop policy if exists "Zweiter Anmeldeschritt" on public.%I', t);
         execute format(
             'create policy "Zweiter Anmeldeschritt" on public.%I as restrictive for all to authenticated '
@@ -91,14 +86,22 @@ begin
 end;
 $$;
 
--- Der Schalter «Code per E-Mail» zieht von user_metadata nach app_metadata um
-update auth.users
-set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || '{"mfa_mail": true}'::jsonb
-where raw_user_meta_data ->> 'mfa_mail' = 'true'
-  and coalesce(raw_app_meta_data ->> 'mfa_mail', '') <> 'true';
+-- Der Schalter «Code per E-Mail» zieht von user_metadata nach app_metadata um. Wer schon eine
+-- Authenticator-App hat, behält sie: in der App galt sie bisher vor dem Mail-Code.
+update auth.users u
+set raw_app_meta_data = coalesce(u.raw_app_meta_data, '{}'::jsonb) || '{"mfa_mail": true}'::jsonb
+where u.raw_user_meta_data ->> 'mfa_mail' = 'true'
+  -- Nur wer den Schalter dort noch nicht hat: ein zweiter Lauf überschreibt nichts, was neu gesetzt wurde
+  and not (coalesce(u.raw_app_meta_data, '{}'::jsonb) ? 'mfa_mail')
+  and not exists (
+      select 1 from auth.mfa_factors f
+      where f.user_id = u.id and f.factor_type = 'totp' and f.status = 'verified'
+  );
 
 -- Ein- und Ausschalten nur mit abgeschlossenem zweiten Schritt, sonst könnte ein Login mit dem
--- Passwort allein ihn abschalten oder die Authenticator-App durch den Mail-Code ersetzen.
+-- Passwort allein ihn abschalten oder die Authenticator-App durch den Mail-Code ersetzen. Die App
+-- bestätigt beim Einschalten zuerst das Postfach mit einem Code, so bleibt die laufende Anmeldung
+-- gültig und niemand sperrt sich mit einem unerreichbaren Postfach aus.
 create or replace function public.set_mail_code(enabled boolean)
 returns void
 language plpgsql

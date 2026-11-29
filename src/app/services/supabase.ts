@@ -59,18 +59,20 @@ export class Supabase {
 
     // The second step the user switched on. The mail code switch lives in app_metadata, which only the
     // server changes (set_mail_code). It wins over an app, like on the server: setting up the app turns it off.
+    // Read fresh from the server, since another device may have changed it; offline the stored login counts.
     async secondFactor(): Promise<SecondFactor> {
-        const { data: { session } } = await this.supabase.auth.getSession();
-        if (session?.user.app_metadata?.['mfa_mail'] === true) return 'mail';
+        const { data: fresh } = await this.supabase.auth.getUser();
+        const user = fresh?.user ?? (await this.supabase.auth.getSession()).data.session?.user;
+        if (user?.app_metadata?.['mfa_mail'] === true) return 'mail';
         const { data: factors } = await this.supabase.auth.mfa.listFactors();
         return factors?.totp.length ? 'totp' : 'none';
     }
 
-    // Switches the mail code on or off (needs a finished second step) and loads the changed switch
+    // Switches the mail code on or off (needs a finished second step)
     async setMailCode(on: boolean): Promise<void> {
         const { error } = await this.supabase.rpc('set_mail_code', { enabled: on });
         if (error) throw new Error(error.message);
-        const refreshed = await this.supabase.auth.refreshSession();
-        if (refreshed.error) throw new Error(refreshed.error.message);
+        // Only so the stored login shows the new switch; secondFactor() reads it fresh anyway
+        await this.supabase.auth.refreshSession().catch(() => undefined);
     }
 }

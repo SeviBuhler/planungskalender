@@ -24,9 +24,12 @@ describe('trustState', () => {
     expect(trustState([at('password'), at('totp')], 'totp')).toBe('trusted');
   });
 
-  it('lets a passkey login through on its own', () => {
-    expect(trustState([at('passkey')], 'totp')).toBe('trusted');
-    expect(trustState([at('passkey')], 'mail')).toBe('trusted');
+  it('lets a passkey login through on its own only without a second step', () => {
+    expect(trustState([at('passkey')], 'none')).toBe('trusted');
+    expect(trustState([at('passkey')], 'totp')).toBe('totp');
+    expect(trustState([at('passkey')], 'mail')).toBe('mail-code');
+    expect(trustState([at('passkey'), at('otp')], 'mail')).toBe('trusted');
+    expect(trustState([at('passkey'), at('totp')], 'totp')).toBe('trusted');
   });
 
   it('does not take an app code for the mail code', () => {
@@ -38,6 +41,8 @@ describe('trustState', () => {
     expect(trustState([at('recovery')], 'totp')).toBe('totp');
     expect(trustState([at('invite'), at('email_change')], 'totp')).toBe('totp');
     expect(trustState([at('token_refresh')], 'totp')).toBe('totp');
+    expect(trustState([at('oauth')], 'totp')).toBe('totp');
+    expect(trustState([at('oauth')], 'mail')).toBe('mail-code');
     expect(trustState([at('anonymous')], 'mail')).toBe('mail-code');
     expect(trustState([at('recovery')], 'mail')).toBe('trusted');
   });

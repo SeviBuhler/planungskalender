@@ -62,7 +62,10 @@ export class Login implements OnInit {
   async handlePasskey() {
     await this.run(async () => {
       await this.passkeys.signIn();
-      this.router.navigateByUrl(this.target);
+      // With a second step switched on the passkey replaces only the password (see trust.ts)
+      const { data } = await this.supabase.client.auth.getSession();
+      this.email = data.session?.user.email ?? this.email;
+      await this.continueLogin();
     });
   }
 
