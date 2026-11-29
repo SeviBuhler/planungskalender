@@ -1,9 +1,10 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
 
 import { Calendar } from './calendar';
 import { CalendarEvent } from '../../features/calendar/calendar-layout';
-import { CalendarStore, EventInput } from '../../features/calendar/calendar-store';
+import { CalendarStore, EventInput, EventRemoval } from '../../features/calendar/calendar-store';
 import { Household, HouseholdStore } from '../../features/households/household-store';
 import { ConfirmService } from '../../components/confirm/confirm';
 
@@ -17,7 +18,15 @@ class FakeCalendarStore {
     this.ranges.push([from, to]);
     return this.events.filter((e) => e.start < to && e.end >= from);
   }
-  async create(inputs: EventInput[]) {
+  replaceCalls = 0;
+  failReplace = false;
+  // Like the database function: removing and creating happen together or not at all
+  async replace(remove: EventRemoval | null, inputs: EventInput[]) {
+    this.replaceCalls++;
+    await Promise.resolve();
+    if (this.failReplace) throw new Error('offline');
+    if (remove && 'seriesId' in remove) await this.deleteSeriesFrom(remove.seriesId, remove.from);
+    else if (remove) await this.delete(remove.id);
     for (const input of inputs) this.events.push({ ...input, id: `e${this.nextId++}`, ownerId: 'me' });
   }
   async update(id: string, input: EventInput) {
@@ -365,6 +374,54 @@ describe('Calendar', () => {
     component.patchForm({ scope: 'following' });
     await component.deleteEvent();
     expect(series().map((e) => e.start.getDate())).toEqual([2, 9, 16]);
+  });
+
+  it('keeps the old series when saving the changed one fails', async () => {
+    const series = await createSeries();
+    component.editEvent(series()[2]);
+    component.patchForm({ scope: 'following', title: 'Pilates' });
+    store.failReplace = true;
+    await component.saveEvent();
+
+    expect(series().map((e) => e.title)).toEqual(['Yoga', 'Yoga', 'Yoga', 'Yoga', 'Yoga']);
+    expect(component.form()).not.toBeNull();
+    expect(component.errorText()).toBe('offline');
+    expect(component.saving()).toBe(false);
+  });
+
+  it('saves only once when Speichern is tapped twice', async () => {
+    component.newEvent(new Date(2026, 10, 2, 18));
+    component.patchForm({ title: 'Yoga', recurrence: 'weekly', recurrenceUntil: '2026-11-30' });
+    await Promise.all([component.saveEvent(), component.saveEvent()]);
+    expect(store.replaceCalls).toBe(1);
+    expect(store.events.filter((e) => e.title === 'Yoga').length).toBe(5);
+  });
+
+  it('locks the save button while saving', async () => {
+    component.newEvent(new Date(2026, 10, 2, 18));
+    component.patchForm({ title: 'Kino' });
+    const saving = component.saveEvent();
+    fixture.detectChanges();
+    const button = [...fixture.nativeElement.querySelectorAll('button')].find((b: HTMLButtonElement) => b.textContent?.includes('Speichert')) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    await saving;
+  });
+
+  it('does not load again when a signal read while loading changes', async () => {
+    const other = signal(0);
+    const listRange = store.listRange.bind(store);
+    store.listRange = async (from: Date, to: Date) => {
+      other(); // like vault.ready() reading the vault state
+      return listRange(from, to);
+    };
+    component.next();
+    TestBed.tick();
+    await fixture.whenStable();
+    const loads = store.ranges.length;
+    other.set(1);
+    TestBed.tick();
+    await fixture.whenStable();
+    expect(store.ranges.length).toBe(loads);
   });
 
   it('rejects a repeat end before the start', async () => {

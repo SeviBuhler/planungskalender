@@ -74,11 +74,13 @@ function optional(text: string): string | null {
   selector: 'app-shopping',
   imports: [PageHeader, TitlePicker, FormsModule, NgTemplateOutlet, RouterLink, Select, StoreDeals, IconButton],
   templateUrl: './shopping.html',
+  host: { '(document:visibilitychange)': 'onVisibilityChange()' },
 })
 export class Shopping implements OnDestroy {
   readonly state = signal<ViewState>('loading');
   readonly errorText = signal('');
   readonly panel = signal<Panel>('none');
+  readonly busy = signal(false);
 
   readonly households = signal<Household[]>([]);
   // Households that switched the shopping module on; lists of other households stay hidden
@@ -243,6 +245,11 @@ export class Shopping implements OnDestroy {
     }
   }
 
+  // Back in the app (e.g. in the store after the phone was asleep): others may have changed the list meanwhile
+  onVisibilityChange() {
+    if (document.visibilityState === 'visible' && this.list()) this.scheduleReload();
+  }
+
   private scheduleReload() {
     clearTimeout(this.reloadTimer);
     this.reloadTimer = setTimeout(() => this.reloadItems().catch((error) => this.errorText.set(errorMessage(error))), RELOAD_DELAY_MS);
@@ -281,55 +288,61 @@ export class Shopping implements OnDestroy {
     return this.householdChoice === 'private' ? null : this.householdChoice;
   }
 
-  async createList() {
-    if (!this.listName.trim()) {
-      this.errorText.set('Bitte einen Namen eingeben');
-      return;
-    }
-    this.errorText.set('');
-    try {
-      const list = await this.store.createList(this.listName.trim(), this.chosenHousehold());
-      await this.reloadLists();
-      await this.selectList(list.id);
-    } catch (error) {
-      this.errorText.set(errorMessage(error));
-    }
-  }
-
-  async saveSettings() {
-    const list = this.list();
-    if (!list || !this.listName.trim()) return;
-    this.errorText.set('');
-    try {
-      await this.store.updateList(list.id, { name: this.listName.trim(), householdId: this.chosenHousehold() });
-      await this.reloadLists();
-      this.list.set(this.lists().find((l) => l.id === list.id) ?? null);
-      this.panel.set('none');
-    } catch (error) {
-      this.errorText.set(errorMessage(error));
-    }
-  }
-
-  async deleteList() {
-    const list = this.list();
-    if (!list || !(await this.confirm.ask(`Liste „${list.name}“ mit allen Artikeln löschen?`, 'Löschen'))) return;
-    try {
-      await this.store.deleteList(list.id);
-      this.unsubscribe?.();
-      this.unsubscribe = undefined;
-      await this.reloadLists();
-      this.list.set(null);
-      this.items.set([]);
-      const next = this.lists()[0];
-      if (next) {
-        await this.selectList(next.id);
-      } else {
-        this.openNewList();
-        this.state.set('empty');
+  createList() {
+    return this.locked(async () => {
+      if (!this.listName.trim()) {
+        this.errorText.set('Bitte einen Namen eingeben');
+        return;
       }
-    } catch (error) {
-      this.errorText.set(errorMessage(error));
-    }
+      this.errorText.set('');
+      try {
+        const list = await this.store.createList(this.listName.trim(), this.chosenHousehold());
+        await this.reloadLists();
+        await this.selectList(list.id);
+      } catch (error) {
+        this.errorText.set(errorMessage(error));
+      }
+    });
+  }
+
+  saveSettings() {
+    return this.locked(async () => {
+      const list = this.list();
+      if (!list || !this.listName.trim()) return;
+      this.errorText.set('');
+      try {
+        await this.store.updateList(list.id, { name: this.listName.trim(), householdId: this.chosenHousehold() });
+        await this.reloadLists();
+        this.list.set(this.lists().find((l) => l.id === list.id) ?? null);
+        this.panel.set('none');
+      } catch (error) {
+        this.errorText.set(errorMessage(error));
+      }
+    });
+  }
+
+  deleteList() {
+    return this.locked(async () => {
+      const list = this.list();
+      if (!list || !(await this.confirm.ask(`Liste „${list.name}“ mit allen Artikeln löschen?`, 'Löschen'))) return;
+      try {
+        await this.store.deleteList(list.id);
+        this.unsubscribe?.();
+        this.unsubscribe = undefined;
+        await this.reloadLists();
+        this.list.set(null);
+        this.items.set([]);
+        const next = this.lists()[0];
+        if (next) {
+          await this.selectList(next.id);
+        } else {
+          this.openNewList();
+          this.state.set('empty');
+        }
+      } catch (error) {
+        this.errorText.set(errorMessage(error));
+      }
+    });
   }
 
   onNameInput(value: string) {
@@ -594,4 +607,16 @@ export class Shopping implements OnDestroy {
     this.errorText.set(errorMessage(error));
     this.state.set('error');
   }
+
+  // Locks the buttons while a create / save / delete runs, so a double tap does not run it twice
+  private async locked(action: () => Promise<void>) {
+    if (this.busy()) return;
+    this.busy.set(true);
+    try {
+      await action();
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
 }

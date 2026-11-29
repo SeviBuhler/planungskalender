@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Supabase } from '../../services/supabase';
 import {
@@ -168,6 +168,8 @@ export class Calendar {
   readonly trackTransform = computed(() => `translateX(calc(${this.trackShift() - 100}% + ${this.dragX()}px))`);
   readonly fadeClass = signal('');
   readonly form = signal<EventForm | null>(null);
+  // While saving or deleting: the buttons are locked so a double tap does not save twice
+  readonly saving = signal(false);
   readonly subscribeOpen = signal(false);
   readonly remindersOpen = signal(false);
   readonly importOpen = signal(false);
@@ -293,7 +295,10 @@ export class Calendar {
     }
     effect(() => {
       this.vault.keysVersion(); // a household key arrived: events that were locked become readable
-      this.loadEvents(this.date(), this.view(), this.weekLength());
+      const [date, view, weekLength] = [this.date(), this.view(), this.weekLength()];
+      // Loading reads other signals (e.g. the vault state); they must not start a new load,
+      // otherwise "Später" in the encryption dialog opens it again right away
+      untracked(() => this.loadEvents(date, view, weekLength));
     });
   }
 
@@ -683,18 +688,22 @@ export class Calendar {
       inputs = [{ ...base, start, end, seriesId: null, recurrence: null, recurrenceUntil: null, participants }];
     }
 
+    if (this.saving()) return;
+    this.saving.set(true);
     try {
       if (!rebuild) {
         await this.store.update(original!.id, inputs[0]);
       } else {
-        if (original?.seriesId) await this.store.deleteSeriesFrom(original.seriesId, original.start);
-        else if (original) await this.store.delete(original.id);
-        await this.store.create(inputs);
+        // Old and new events are swapped in one step, so a failed save loses nothing
+        const remove = original?.seriesId ? { seriesId: original.seriesId, from: original.start } : original ? { id: original.id } : null;
+        await this.store.replace(remove, inputs);
       }
       this.closeForm();
       await this.reload();
     } catch (error) {
       this.errorText.set(errorMessage(error));
+    } finally {
+      this.saving.set(false);
     }
   }
 
@@ -704,7 +713,8 @@ export class Calendar {
     if (!f || !original) return;
     const following = original.seriesId !== null && f.scope === 'following';
     const question = following ? `„${original.title}“ und alle folgenden Termine der Serie löschen?` : `Termin „${original.title}“ löschen?`;
-    if (!(await this.confirm.ask(question, 'Löschen'))) return;
+    if (this.saving() || !(await this.confirm.ask(question, 'Löschen'))) return;
+    this.saving.set(true);
     try {
       if (following) await this.store.deleteSeriesFrom(original.seriesId!, original.start);
       else await this.store.delete(original.id);
@@ -712,6 +722,8 @@ export class Calendar {
       await this.reload();
     } catch (error) {
       this.errorText.set(errorMessage(error));
+    } finally {
+      this.saving.set(false);
     }
   }
 }

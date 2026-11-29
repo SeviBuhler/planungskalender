@@ -176,12 +176,16 @@ export class ShoppingStore {
       .filter((name) => !seen.has(name.toLowerCase()) && !!seen.add(name.toLowerCase()));
   }
 
-  // Calls onChange whenever someone adds, changes or removes an item of the list
+  // Calls onChange whenever someone adds, changes or removes an item of the list, and after each (re)connect
   subscribe(listId: string, onChange: () => void): () => void {
     const channel: RealtimeChannel = this.supabase.client
       .channel(`shopping-items-${listId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'shopping_items', filter: `list_id=eq.${listId}` }, onChange)
-      .subscribe();
+      // Changes made while the connection was down (phone asleep, no signal) are not sent again:
+      // after every (re)connect the list is loaded once
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') onChange();
+      });
     return () => {
       this.supabase.client.removeChannel(channel);
     };

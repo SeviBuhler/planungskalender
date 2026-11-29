@@ -31,5 +31,7 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/settings/settings').then((m) => m.Settings),
         canActivate: [authGuard]
     },
-    { path: '', redirectTo: 'login', pathMatch: 'full' }
+    { path: '', redirectTo: 'login', pathMatch: 'full' },
+    // Unknown or outdated links open the calendar (or the login, through its guard) instead of a blank page
+    { path: '**', redirectTo: 'calendar' }
 ];

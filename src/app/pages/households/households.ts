@@ -21,6 +21,7 @@ export class Households {
   readonly households = signal<Household[]>([]);
   readonly loading = signal(true);
   readonly errorText = signal('');
+  readonly busy = signal(false);
 
   newName = '';
   newModules = new Set<HouseholdModule>(['finance', 'calendar', 'shopping']);
@@ -30,13 +31,18 @@ export class Households {
     this.reload();
   }
 
+  // One change at a time: the buttons are locked meanwhile, so a double tap does not run it twice
   private async run(action: () => Promise<unknown>) {
+    if (this.busy()) return;
+    this.busy.set(true);
     this.errorText.set('');
     try {
       await action();
       await this.reload();
     } catch (error) {
       this.errorText.set(errorMessage(error));
+    } finally {
+      this.busy.set(false);
     }
   }
 

@@ -63,8 +63,10 @@
   padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
 }
 .dialog-backdrop.dialog-top { z-index: 70; }
+/* An explicit height instead of max-height: 100%: iOS Safari does not resolve the percentage
+   for a centred flex item, so a tall card grew past the screen and could not scroll */
 .dialog-backdrop > section {
-  max-height: 100%;
+  max-height: calc(100dvh - 1.5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   overflow-y: auto;
   overscroll-behavior: contain;
 }

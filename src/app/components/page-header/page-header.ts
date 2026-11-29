@@ -193,7 +193,8 @@ export class PageHeader {
 
   async logout() {
     this.open.set(false);
-    const result = await this.supabase.client.auth.signOut();
+    // Only this device: without scope Supabase ends the login on every device
+    const result = await this.supabase.client.auth.signOut({ scope: 'local' });
     if (!result.error) this.router.navigate(['/login']);
   }
 
