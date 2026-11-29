@@ -2,7 +2,7 @@ import { Component, signal } from '@angular/core';
 import { Supabase } from '../../services/supabase'
 import { Router, RouterLink } from '@angular/router'
 import { FormsModule } from '@angular/forms';
-import { authErrorText } from '../../features/auth/auth-error';
+import { authErrorText, codeCheckText } from '../../features/auth/auth-error';
 import { PASSWORD_RULE_TEXT, passwordRuleError } from '../../features/auth/password-rule';
 import { readCodeFromClipboard } from '../../features/auth/paste-code';
 import { runBusy } from '../../services/busy';
@@ -63,7 +63,7 @@ export class Signup {
   async verifyCode() {
     await this.run(async () => {
       const { error } = await this.supabase.client.auth.verifyOtp({ email: this.email, token: this.code.replace(/\s/g, ''), type: 'signup' });
-      if (error) throw new Error('Der Code stimmt nicht oder ist abgelaufen.');
+      if (error) throw new Error(codeCheckText(error, 'Der Code stimmt nicht oder ist abgelaufen.'));
       await this.done();
     });
   }

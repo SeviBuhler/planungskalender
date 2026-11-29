@@ -167,7 +167,7 @@ describe('Shopping', () => {
     Element.prototype.scrollIntoView = scroll;
     component.focusNewItem();
     fixture.detectChanges();
-    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve));
     expect(component.dealsOpen()).toBe(false);
     const input = fixture.nativeElement.querySelector('input[name=newName]') as HTMLInputElement | null;
     expect(input).toBeTruthy();

@@ -27,10 +27,24 @@ const BY_CODE: Record<string, string> = {
 export function authErrorText(error: AuthErrorLike, failed: string): string {
   const known = error.code ? BY_CODE[error.code] : undefined;
   if (known) return known;
-  if (/rate|seconds|security purposes/i.test(error.message)) return 'Zu viele Versuche. Warte kurz und versuch es nochmals.';
-  // fetch failed: offline or the server is not reachable
-  if (error.name === 'AuthRetryableFetchError' || error.status === 0 || /failed to fetch|network/i.test(error.message)) {
-    return 'Keine Verbindung zum Server. Prüfe deine Internetverbindung und versuch es nochmals.';
-  }
+  if (/rate limit|security purposes|after \d+ seconds/i.test(error.message)) return 'Zu viele Versuche. Warte kurz und versuch es nochmals.';
+  if (isOffline(error)) return OFFLINE;
   return `${failed} (${error.message}).`;
+}
+
+export const OFFLINE = 'Keine Verbindung zum Server. Prüfe deine Internetverbindung und versuch es nochmals.';
+
+// fetch failed: offline or the server is not reachable
+export function isOffline(error: AuthErrorLike): boolean {
+  return error.name === 'AuthRetryableFetchError' || error.status === 0 || /failed to fetch|load failed|network/i.test(error.message);
+}
+
+// A wrong e-mail or password, also from servers that send no error code
+export function isWrongLogin(error: AuthErrorLike): boolean {
+  return error.code === 'invalid_credentials' || /invalid login credentials/i.test(error.message);
+}
+
+// Checking a code: a wrong or old code, unless the server could not be reached
+export function codeCheckText(error: AuthErrorLike, wrong: string): string {
+  return isOffline(error) ? OFFLINE : wrong;
 }

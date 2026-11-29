@@ -7,7 +7,7 @@ import { readCodeFromClipboard } from '../../features/auth/paste-code';
 import { errorMessage } from '../../services/error-message';
 import { runBusy } from '../../services/busy';
 import { readSetting, writeSetting } from '../../services/local-setting';
-import { AuthErrorLike, authErrorText } from '../../features/auth/auth-error';
+import { AuthErrorLike, authErrorText, codeCheckText, isWrongLogin } from '../../features/auth/auth-error';
 import { safeReturnUrl } from '../../features/auth/return-url';
 
 type Step = 'credentials' | 'code' | 'totp' | 'offer-passkey';
@@ -76,7 +76,7 @@ export class Login implements OnInit {
         this.showCode('confirm-email');
         return;
       }
-      if (result.error?.code === 'invalid_credentials') throw new Error('E-Mail oder Passwort ist falsch.');
+      if (result.error && isWrongLogin(result.error)) throw new Error('E-Mail oder Passwort ist falsch.');
       if (result.error) throw new Error(authErrorText(result.error, 'Die Anmeldung hat nicht geklappt'));
       await this.continueLogin();
     });
@@ -149,7 +149,8 @@ export class Login implements OnInit {
         token: this.code.replace(/\s/g, ''),
         type: this.codePurpose() === 'confirm-email' ? 'signup' : 'email'
       });
-      if (result.error) throw new Error('Der Code stimmt nicht oder ist abgelaufen.');
+      if (result.error) throw new Error(codeCheckText(result.error, 'Der Code stimmt nicht oder ist abgelaufen.'));
+      writeSetting(LAST_CODE_KEY, null); // used: a new login needs a new code
       await this.continueLogin();
     });
   }
@@ -160,7 +161,7 @@ export class Login implements OnInit {
       const factor = factors?.totp[0];
       if (error || !factor) throw new Error('Die Authenticator-App ist für dieses Konto nicht eingerichtet.');
       const result = await this.supabase.client.auth.mfa.challengeAndVerify({ factorId: factor.id, code: this.code.replace(/\s/g, '') });
-      if (result.error) throw new Error('Der Code stimmt nicht. Nimm den aktuellen Code aus der App.');
+      if (result.error) throw new Error(codeCheckText(result.error, 'Der Code stimmt nicht. Nimm den aktuellen Code aus der App.'));
       this.finish();
     });
   }
@@ -194,6 +195,7 @@ export class Login implements OnInit {
 
   async backToStart() {
     await this.supabase.client.auth.signOut({ scope: 'local' });
+    writeSetting(LAST_CODE_KEY, null);
     this.password = '';
     this.forgotPassword = false;
     this.errorText.set('');

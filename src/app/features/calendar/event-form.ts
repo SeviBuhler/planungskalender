@@ -36,6 +36,13 @@ export function fromInputs(date: string, time: string): Date {
   return new Date(y, m - 1, d, h, min);
 }
 
+// Date and time of the inputs as milliseconds of a clock without summer time; NaN when incomplete
+function wallClock(date: string, time: string): number {
+  const [y, m, d] = (date || '').split('-').map(Number);
+  const [h, min] = (time || '00:00').split(':').map(Number);
+  return date ? Date.UTC(y, m - 1, d, h, min) : NaN;
+}
+
 // A new event of one hour from `from`
 export function newEventForm(from: Date, userId: string | null): EventForm {
   const to = new Date(from.getTime() + 60 * 60 * 1000);
@@ -88,12 +95,17 @@ export function patchEventForm(form: EventForm, changes: Partial<EventForm>): Ev
   // A new start moves the end along, so the event keeps its length
   const startMoved = (changes.startDate !== undefined && changes.startDate !== form.startDate) || (changes.startTime !== undefined && changes.startTime !== form.startTime);
   if (startMoved && changes.endDate === undefined && changes.endTime === undefined) {
-    const oldStart = fromInputs(form.startDate, form.startTime).getTime();
-    const oldEnd = fromInputs(form.endDate, form.endTime).getTime();
-    const newStart = fromInputs(changes.startDate ?? form.startDate, changes.startTime ?? form.startTime);
-    if (!isNaN(oldStart) && !isNaN(oldEnd) && !isNaN(newStart.getTime()) && oldEnd >= oldStart) {
-      const end = new Date(newStart.getTime() + (oldEnd - oldStart));
-      changes = { ...changes, endDate: dateInput(end), endTime: timeInput(end) };
+    // Counted on the wall clock (as UTC), so a change to summer time does not cost an hour or a day
+    const oldStart = wallClock(form.startDate, form.startTime);
+    const oldEnd = wallClock(form.endDate, form.endTime);
+    const newStart = wallClock(changes.startDate ?? form.startDate, changes.startTime ?? form.startTime);
+    if (!isNaN(oldStart) && !isNaN(oldEnd) && !isNaN(newStart) && oldEnd >= oldStart) {
+      const end = new Date(newStart + (oldEnd - oldStart));
+      changes = {
+        ...changes,
+        endDate: `${end.getUTCFullYear()}-${pad(end.getUTCMonth() + 1)}-${pad(end.getUTCDate())}`,
+        endTime: `${pad(end.getUTCHours())}:${pad(end.getUTCMinutes())}`,
+      };
     }
   }
   return { ...form, ...changes };
@@ -101,9 +113,9 @@ export function patchEventForm(form: EventForm, changes: Partial<EventForm>): Ev
 
 // Whether the user changed anything since the form was opened
 export function formChanged(form: EventForm, opened: EventForm): boolean {
-  const { original: _a, ...now } = form;
-  const { original: _b, ...before } = opened;
-  return JSON.stringify(now) !== JSON.stringify(before);
+  // The order of the participants does not matter
+  const comparable = ({ original: _, ...rest }: EventForm) => JSON.stringify({ ...rest, participants: [...rest.participants].sort() });
+  return comparable(form) !== comparable(opened);
 }
 
 // A new birthday is all-day and repeats every year

@@ -252,9 +252,12 @@ export class Shopping implements OnDestroy {
   // The + in the header: the most common action, adding an item
   focusNewItem() {
     if (this.dealsOpen()) this.showDeals(false);
-    const input = this.newItemInput()?.nativeElement;
-    input?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    input?.focus();
+    // After rendering: on phones the field is hidden while the offers are open
+    setTimeout(() => {
+      const input = this.newItemInput()?.nativeElement;
+      input?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      input?.focus();
+    });
   }
 
   openNewList() {

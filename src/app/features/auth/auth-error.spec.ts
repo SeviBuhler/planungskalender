@@ -1,4 +1,4 @@
-import { authErrorText } from './auth-error';
+import { authErrorText, codeCheckText } from './auth-error';
 
 describe('authErrorText', () => {
   it('names known errors in German', () => {
@@ -20,5 +20,14 @@ describe('authErrorText', () => {
 
   it('keeps the technical text of unknown errors', () => {
     expect(authErrorText({ code: 'unexpected_failure', message: 'Database error' }, 'Die Registrierung hat nicht geklappt')).toBe('Die Registrierung hat nicht geklappt (Database error).');
+  });
+
+  it('does not take every message with "rate" in it for a rate limit', () => {
+    expect(authErrorText({ message: 'Failed to generate token' }, 'Fehlgeschlagen')).toBe('Fehlgeschlagen (Failed to generate token).');
+  });
+
+  it('tells a wrong code from a missing connection', () => {
+    expect(codeCheckText({ message: 'Token has expired or is invalid', code: 'otp_expired' }, 'falsch')).toBe('falsch');
+    expect(codeCheckText({ message: 'Failed to fetch', name: 'AuthRetryableFetchError' }, 'falsch')).toContain('Keine Verbindung');
   });
 });

@@ -54,6 +54,24 @@ describe('event form', () => {
     expect([moved.startDate, moved.endDate]).toEqual(['2026-11-10', '2026-11-11']);
   });
 
+  it('keeps whole days when an all-day event moves across the change to summer time', () => {
+    const f = editEventForm(event({ allDay: true, start: new Date(2026, 2, 28), end: new Date(2026, 2, 31) })); // 28. - 30. March
+    const moved = patchEventForm(f, { startDate: '2026-04-05' });
+    expect([moved.endDate, moved.endTime]).toEqual(['2026-04-07', '00:00']);
+  });
+
+  it('keeps the clock times when a timed event moves across the change to summer time', () => {
+    const f = patchEventForm(newEventForm(new Date(2026, 2, 28, 22), 'me'), { endDate: '2026-03-29', endTime: '02:00' }); // 22:00 - 02:00
+    const moved = patchEventForm(f, { startDate: '2026-03-29' });
+    expect([moved.endDate, moved.endTime]).toEqual(['2026-03-30', '02:00']);
+  });
+
+  it('does not count a participant removed and added again as a change', () => {
+    const opened = { ...newEventForm(new Date(2026, 10, 3, 9), 'me'), householdChoice: 'h1', participants: ['me', 'u2'] };
+    const again = toggleParticipant(toggleParticipant(opened, 'u2', 'me'), 'u2', 'me');
+    expect(formChanged(again, opened)).toBe(false);
+  });
+
   it('knows whether the user changed the form', () => {
     const opened = newEventForm(new Date(2026, 10, 3, 9), 'me');
     expect(formChanged(opened, opened)).toBe(false);

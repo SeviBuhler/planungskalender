@@ -430,6 +430,7 @@ export class Calendar {
 
   closeForm() {
     this.form.set(null);
+    this.openedForm = null;
     this.errorText.set('');
   }
 

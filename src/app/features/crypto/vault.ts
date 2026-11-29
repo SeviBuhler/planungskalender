@@ -285,6 +285,7 @@ export class Vault {
     await saveDeviceKey({ userId, publicKey, privateKey });
     await this.syncScopes();
     this.state.set('ready');
+    this.dismissed.set(false);
     this.settle(null);
     this.reloadPages();
   }

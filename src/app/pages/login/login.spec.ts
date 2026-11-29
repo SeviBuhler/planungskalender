@@ -106,6 +106,45 @@ describe('Login', () => {
     expect(goTo).not.toHaveBeenCalled();
   });
 
+  it('recognises a wrong password also without an error code', async () => {
+    supabase.passwordError = { message: 'Invalid login credentials' };
+    await create();
+    await component.handleLogin();
+    expect(component.errorText()).toBe('E-Mail oder Passwort ist falsch.');
+  });
+
+  it('sends a fresh code for the next login once a code was used', async () => {
+    await create();
+    supabase.trustState = 'mail-code';
+    component.email = 'sevi@example.ch';
+    await component.handleLogin();
+    component.code = '12345678';
+    await component.verifyCode();
+    expect(localStorage.getItem('fortwo.lastMailCode')).toBeNull();
+
+    supabase.trustState = 'mail-code';
+    await component.handleLogin();
+    expect(supabase.calls.filter((c) => c.startsWith('otp:'))).toHaveLength(2);
+  });
+
+  it('forgets the sent code when going back to the start', async () => {
+    await create();
+    supabase.trustState = 'mail-code';
+    component.email = 'sevi@example.ch';
+    await component.handleLogin();
+    await component.backToStart();
+    expect(localStorage.getItem('fortwo.lastMailCode')).toBeNull();
+  });
+
+  it('does not call a code wrong when the server cannot be reached', async () => {
+    await create();
+    supabase.trustState = 'mail-code';
+    await component.handleLogin();
+    supabase.verifyError = { message: 'Failed to fetch' };
+    await component.verifyCode();
+    expect(component.errorText()).toContain('Keine Verbindung');
+  });
+
   it('does not blame the password when the server cannot be reached', async () => {
     supabase.passwordError = { message: 'Failed to fetch' };
     await create();
