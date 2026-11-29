@@ -4,7 +4,7 @@ import { OptionCard } from './option-card';
 
 @Component({
   imports: [OptionCard],
-  template: `<app-option-card title="Konto" summary="Dein Name" status="An" [statusOn]="true" [(open)]="open">
+  template: `<app-option-card heading="Konto" summary="Dein Name" status="An" [statusOn]="true" [(open)]="open">
     <svg icon></svg><p class="inside">Inhalt</p></app-option-card>`,
 })
 class Host {

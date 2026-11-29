@@ -71,6 +71,8 @@ export class Settings implements OnInit {
   // Second step
   totpCode = '';
   readonly secondFactor = signal<SecondFactor>('none');
+  // The closed card shows "2FA an/aus" only once the real state is known
+  readonly factorLoaded = signal(false);
   readonly totpSetup = signal<TotpSetup | null>(null);
   readonly totpDisabling = signal(false);
   // Switching on the mail code: waiting for the code from the mail
@@ -132,6 +134,7 @@ export class Settings implements OnInit {
     void this.vault.restore();
     this.passkeySupported.set(await this.passkeys.supported());
     this.secondFactor.set(await this.supabase.secondFactor());
+    this.factorLoaded.set(true);
     await this.loadPasskeys();
   }
 
@@ -202,15 +205,15 @@ export class Settings implements OnInit {
 
   async setFeedTitles(on: boolean) {
     if (on && !(await this.confirm.ask(
-      'Echte Termintitel im Handy-Kalender und in Erinnerungen zeigen? Dafür bekommt der Server den Schlüssel zu deinen Terminen. Er könnte dann deine Termine und die gemeinsamen Termine deiner Haushalte lesen.',
+      'Echte Termintitel im Kalender-Abo und in Erinnerungen zeigen? Dafür bekommt der Server den Schlüssel zu deinen Terminen. Er könnte dann deine Termine und die gemeinsamen Termine deiner Haushalte lesen.',
       'Einschalten'
     ))) return;
     await this.run(this.cryptoError, async () => {
       this.cryptoMessage.set('');
       await this.vault.setFeedTitles(on);
       this.cryptoMessage.set(on
-        ? 'Handy-Kalender und Erinnerungen zeigen jetzt die echten Titel deiner Termine.'
-        : 'Handy-Kalender und Erinnerungen zeigen wieder nur „Termin“. Der Schlüssel ist vom Server gelöscht.');
+        ? 'Kalender-Abo und Erinnerungen zeigen jetzt die echten Titel deiner Termine.'
+        : 'Kalender-Abo und Erinnerungen zeigen wieder nur „Termin“. Der Schlüssel ist vom Server gelöscht.');
     });
   }
 

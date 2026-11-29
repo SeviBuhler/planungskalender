@@ -15,11 +15,11 @@ let nextId = 0;
           <ng-content select="[icon]" />
         </span>
         <span class="grow min-w-0">
-          <span class="block font-semibold text-lg leading-tight">{{ title() }}</span>
-          <span class="block text-sm text-muted">{{ summary() }}</span>
+          <span class="block font-semibold text-lg leading-tight">{{ heading() }}</span>
+          <span class="block text-sm text-muted">{{ summary() }}<ng-content select="[summaryExtra]" /></span>
         </span>
         @if (status()) {
-          <span class="shrink-0 hidden min-[380px]:inline rounded-full px-2 py-0.5 text-xs font-semibold"
+          <span class="shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold"
                 [class]="statusOn() ? 'bg-ok text-ok-ink' : 'bg-raised text-muted'">{{ status() }}</span>
         }
         <svg class="shrink-0 size-5 transition-transform duration-200" [class.rotate-180]="open()" viewBox="0 0 24 24" fill="none"
@@ -35,7 +35,7 @@ let nextId = 0;
   `,
 })
 export class OptionCard {
-  readonly title = input.required<string>();
+  readonly heading = input.required<string>();
   readonly summary = input('');
   // Short state shown in the closed card, e.g. "An"
   readonly status = input('');
