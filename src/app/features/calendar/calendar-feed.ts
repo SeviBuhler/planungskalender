@@ -33,8 +33,9 @@ export class CalendarFeedStore {
   }
 
   async remove(): Promise<void> {
-    const { data } = await this.supabase.client.auth.getSession();
-    const { error } = await this.supabase.client.from('calendar_feeds').delete().eq('user_id', data.session?.user.id ?? '');
+    const userId = await this.supabase.userId();
+    if (!userId) return;
+    const { error } = await this.supabase.client.from('calendar_feeds').delete().eq('user_id', userId);
     if (error) throw error;
   }
 }

@@ -3,12 +3,7 @@ import { CalendarStore } from '../../features/calendar/calendar-store';
 import { FUTURE_YEARS, ImportResult, parseIcs } from '../../features/calendar/ics-import';
 import { CsvFormatError, parseCsv } from '../../features/calendar/csv-import';
 import { Select, SelectOption } from '../../components/select/select';
-
-function errorMessage(error: unknown): string {
-  return typeof error === 'object' && error !== null && 'message' in error
-    ? String((error as { message: string }).message)
-    : 'Unbekannter Fehler';
-}
+import { errorMessage } from '../../services/error-message';
 
 // Calendar exports are a few MB at most; larger files would only freeze the browser
 const MAX_FILE_BYTES = 10 * 1024 * 1024;

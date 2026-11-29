@@ -10,6 +10,8 @@ class FakeSupabase {
   signUpSession: object | null = null;
   verifyError: { message: string } | null = null;
 
+  async userId() { return 'u1'; }
+
   client = {
     auth: {
       signUp: async (args: { email: string; options: { data: { display_name: string } } }) => {
@@ -24,7 +26,6 @@ class FakeSupabase {
         this.calls.push('resend');
         return { error: null };
       },
-      getSession: async () => ({ data: { session: { user: { id: 'u1' } } } }),
     },
     from: () => ({
       update: (row: object) => ({

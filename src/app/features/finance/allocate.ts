@@ -2,6 +2,8 @@
 // 1. planned expenses must be covered, 2. debts and savings goals share one priority list
 // and are paid top to bottom, each up to its desired payment.
 
+import { nextMonth } from './month';
+
 export interface PlannedExpense {
   name: string;
   amountPerUnit: number;
@@ -120,12 +122,6 @@ export function allocate(budget: MonthBudget): Allocation {
     plannedCovered: totalAvailable >= plannedTotal,
     remainingDebt: sum(priorities.filter((p) => p.kind === 'debt').map((p) => p.remaining)),
   };
-}
-
-export function nextMonth(month: string): string {
-  const [year, m] = month.split('-').map(Number);
-  const date = new Date(year, m, 1);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 }
 
 // Starts the following month from this one: the end balance is carried over, incomes and monthly

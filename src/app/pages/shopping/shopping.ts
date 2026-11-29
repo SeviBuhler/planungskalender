@@ -13,6 +13,8 @@ import { Select, SelectOption } from '../../components/select/select';
 import { IconButton } from '../../components/icon-button/icon-button';
 import { GLASS, PageHeader } from '../../components/page-header/page-header';
 import { TitleOption, TitlePicker } from '../../components/title-picker/title-picker';
+import { errorMessage } from '../../services/error-message';
+import { runBusy } from '../../services/busy';
 
 type ViewState = 'loading' | 'empty' | 'ready' | 'error';
 type Panel = 'none' | 'new' | 'settings';
@@ -43,12 +45,6 @@ export function oneMore(quantity: string | null): string | null {
 
 // One row of the dropdown under the item input: an item typed before or a product
 export type Suggestion = { kind: 'own'; name: string } | { kind: 'product'; product: Product };
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error || (typeof error === 'object' && error !== null && 'message' in error)
-    ? String((error as { message: string }).message)
-    : 'Unbekannter Fehler';
-}
 
 function rememberList(id: string) {
   try {
@@ -609,14 +605,8 @@ export class Shopping implements OnDestroy {
   }
 
   // Locks the buttons while a create / save / delete runs, so a double tap does not run it twice
-  private async locked(action: () => Promise<void>) {
-    if (this.busy()) return;
-    this.busy.set(true);
-    try {
-      await action();
-    } finally {
-      this.busy.set(false);
-    }
+  private locked(action: () => Promise<void>) {
+    return runBusy(this.busy, action);
   }
 
 }

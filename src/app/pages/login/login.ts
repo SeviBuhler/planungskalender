@@ -5,6 +5,8 @@ import { Router } from '@angular/router';
 import { RouterLink } from '@angular/router'
 import { Passkeys } from '../../features/auth/passkeys';
 import { readCodeFromClipboard } from '../../features/auth/paste-code';
+import { errorMessage } from '../../services/error-message';
+import { runBusy } from '../../services/busy';
 
 type Step = 'credentials' | 'code' | 'totp' | 'offer-passkey';
 
@@ -19,7 +21,6 @@ const PASSKEY_ASK_AGAIN_MS = 30 * 86400 * 1000;
   selector: 'app-login',
   imports: [FormsModule, RouterLink],
   templateUrl: './login.html',
-  styleUrl: './login.css',
 })
 export class Login implements OnInit {
   email: string = '';
@@ -166,7 +167,7 @@ export class Login implements OnInit {
       try {
         await this.passkeys.register();
       } catch (error) {
-        throw new Error(`Der Passkey konnte nicht eingerichtet werden (${messageOf(error)}). Du kannst es später in den Optionen nochmals versuchen.`);
+        throw new Error(`Der Passkey konnte nicht eingerichtet werden (${errorMessage(error)}). Du kannst es später in den Optionen nochmals versuchen.`);
       }
       this.router.navigate(['/calendar']);
     });
@@ -185,22 +186,9 @@ export class Login implements OnInit {
     this.step.set('credentials');
   }
 
-  private async run(action: () => Promise<void>) {
-    if (this.busy()) return;
-    this.busy.set(true);
-    this.errorText.set('');
-    try {
-      await action();
-    } catch (error) {
-      this.errorText.set(error instanceof Error ? error.message : String(error));
-    } finally {
-      this.busy.set(false);
-    }
+  private run(action: () => Promise<void>) {
+    return runBusy(this.busy, action, this.errorText);
   }
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 function passkeyDeclined(): boolean {

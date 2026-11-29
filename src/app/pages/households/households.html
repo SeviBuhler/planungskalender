@@ -20,9 +20,9 @@
                 </div>
                 <div class="flex flex-wrap gap-4 text-sm">
                     @for (m of modules; track m.id) {
-                        <label class="flex items-center gap-2" [class.opacity-50]="!m.available">
-                            <input type="checkbox" [checked]="h.modules.includes(m.id)" [disabled]="!m.available || busy()" (change)="toggleModule(h, m.id)" />
-                            {{ m.label }}@if (!m.available) { <span class="text-xs">(kommt später)</span> }
+                        <label class="flex items-center gap-2">
+                            <input type="checkbox" [checked]="h.modules.includes(m.id)" [disabled]="busy()" (change)="toggleModule(h, m.id)" />
+                            {{ m.label }}
                         </label>
                     }
                 </div>
@@ -43,8 +43,8 @@
                 <input class="p-2 rounded bg-white" [(ngModel)]="newName" placeholder="Name, z. B. Wir zwei" />
                 <div class="flex flex-wrap gap-4 text-sm">
                     @for (m of modules; track m.id) {
-                        <label class="flex items-center gap-2" [class.opacity-50]="!m.available">
-                            <input type="checkbox" [checked]="newModules.has(m.id)" [disabled]="!m.available" (change)="toggleNewModule(m.id)" />
+                        <label class="flex items-center gap-2">
+                            <input type="checkbox" [checked]="newModules.has(m.id)" (change)="toggleNewModule(m.id)" />
                             {{ m.label }}
                         </label>
                     }

@@ -32,6 +32,7 @@ import { GLASS, PHONE_MENU_ITEM, PageHeader } from '../../components/page-header
 import { ViewPicker } from '../../components/view-picker/view-picker';
 import { ScrollToHour } from './scroll-to-hour';
 import { BirthdayIcon } from '../../components/birthday-icon/birthday-icon';
+import { errorMessage } from '../../services/error-message';
 
 const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 // Phones show three days in the week view, larger screens Monday to Sunday
@@ -104,12 +105,6 @@ function rangeTitle(first: Date, last: Date): string {
   const to = last.toLocaleDateString('de-CH', { day: 'numeric', month: 'short', year: 'numeric' });
   const weeks = isoWeek(first) === isoWeek(last) ? `${isoWeek(first)}` : `${isoWeek(first)}/${isoWeek(last)}`;
   return `${from} – ${to} · KW ${weeks}`;
-}
-
-function errorMessage(error: unknown): string {
-  return typeof error === 'object' && error !== null && 'message' in error
-    ? String((error as { message: string }).message)
-    : 'Unbekannter Fehler';
 }
 
 @Component({

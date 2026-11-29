@@ -4,6 +4,7 @@ import { Router, RouterLink } from '@angular/router'
 import { FormsModule } from '@angular/forms';
 import { PASSWORD_RULE_TEXT, passwordRuleError } from '../../features/auth/password-rule';
 import { readCodeFromClipboard } from '../../features/auth/paste-code';
+import { runBusy } from '../../services/busy';
 
 // Sign-up: the account becomes active with the code from the confirmation mail,
 // which proves the mail address is real. The login page then offers a passkey.
@@ -11,7 +12,6 @@ import { readCodeFromClipboard } from '../../features/auth/paste-code';
   selector: 'app-signup',
   imports: [FormsModule, RouterLink],
   templateUrl: './signup.html',
-  styleUrl: './signup.css',
 })
 export class Signup {
   email: string = '';
@@ -76,8 +76,7 @@ export class Signup {
 
   // The profile row needs a login, so the name is saved only now
   private async done() {
-    const { data } = await this.supabase.client.auth.getSession();
-    const userId = data.session?.user.id;
+    const userId = await this.supabase.userId();
     if (userId && this.displayName.trim()) {
       await this.supabase.client.from('profiles').update({ display_name: this.displayName.trim() }).eq('id', userId);
     }
@@ -85,16 +84,7 @@ export class Signup {
     this.router.navigate(['/login']);
   }
 
-  private async run(action: () => Promise<void>) {
-    if (this.busy()) return;
-    this.busy.set(true);
-    this.errorText.set('');
-    try {
-      await action();
-    } catch (error) {
-      this.errorText.set(error instanceof Error ? error.message : String(error));
-    } finally {
-      this.busy.set(false);
-    }
+  private run(action: () => Promise<void>) {
+    return runBusy(this.busy, action, this.errorText);
   }
 }

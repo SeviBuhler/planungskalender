@@ -2,6 +2,7 @@ import { Component, OnInit, computed, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IconButton } from '../../../components/icon-button/icon-button';
 import { CHAINS, Chain, ChainResult, StorePrices, StoreProduct, chainLabel, formatPrice } from '../../../features/shopping/store-prices';
+import { errorMessage } from '../../../services/error-message';
 
 // A deal put on the list, with its picture for the flight into the cart
 export interface DealPick {
@@ -11,12 +12,6 @@ export interface DealPick {
 
 // How long the + stays a ✓ after adding
 const ADDED_MS = 1500;
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error || (typeof error === 'object' && error !== null && 'message' in error)
-    ? String((error as { message: string }).message)
-    : 'Unbekannter Fehler';
-}
 
 // The user's stores and their current promotions
 @Component({

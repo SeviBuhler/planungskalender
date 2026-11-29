@@ -3,18 +3,13 @@ import { FormsModule } from '@angular/forms';
 import { Household, HouseholdModule, HouseholdStore, MODULES } from '../../features/households/household-store';
 import { ConfirmService } from '../../components/confirm/confirm';
 import { PageHeader } from '../../components/page-header/page-header';
-
-function errorMessage(error: unknown): string {
-  return typeof error === 'object' && error !== null && 'message' in error
-    ? String((error as { message: string }).message)
-    : 'Unbekannter Fehler';
-}
+import { errorMessage } from '../../services/error-message';
+import { runBusy } from '../../services/busy';
 
 @Component({
   selector: 'app-households',
   imports: [PageHeader, FormsModule],
   templateUrl: './households.html',
-  styleUrl: './households.css',
 })
 export class Households {
   readonly modules = MODULES;
@@ -32,18 +27,11 @@ export class Households {
   }
 
   // One change at a time: the buttons are locked meanwhile, so a double tap does not run it twice
-  private async run(action: () => Promise<unknown>) {
-    if (this.busy()) return;
-    this.busy.set(true);
-    this.errorText.set('');
-    try {
+  private run(action: () => Promise<unknown>) {
+    return runBusy(this.busy, async () => {
       await action();
       await this.reload();
-    } catch (error) {
-      this.errorText.set(errorMessage(error));
-    } finally {
-      this.busy.set(false);
-    }
+    }, this.errorText);
   }
 
   async reload() {
