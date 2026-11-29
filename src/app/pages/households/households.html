@@ -15,13 +15,13 @@
         @for (h of households(); track h.id) {
             <section class="rounded-lg bg-gray-100 dark:bg-gray-200 text-indigo-950 shadow p-4 flex flex-col gap-3">
                 <div class="flex flex-wrap items-center gap-2">
-                    <input class="flex-1 min-w-40 p-2 rounded bg-white font-semibold text-lg" [ngModel]="h.name" (change)="rename(h, $any($event.target).value)" aria-label="Name des Haushalts" />
+                    <input class="flex-1 min-w-40 p-2 rounded bg-white font-semibold text-lg" [ngModel]="h.name" [disabled]="busy()" (change)="rename(h, $any($event.target).value)" aria-label="Name des Haushalts" />
                     <span class="text-sm">{{ h.memberCount }} {{ h.memberCount === 1 ? 'Mitglied' : 'Mitglieder' }}</span>
                 </div>
                 <div class="flex flex-wrap gap-4 text-sm">
                     @for (m of modules; track m.id) {
                         <label class="flex items-center gap-2" [class.opacity-50]="!m.available">
-                            <input type="checkbox" [checked]="h.modules.includes(m.id)" [disabled]="!m.available" (change)="toggleModule(h, m.id)" />
+                            <input type="checkbox" [checked]="h.modules.includes(m.id)" [disabled]="!m.available || busy()" (change)="toggleModule(h, m.id)" />
                             {{ m.label }}@if (!m.available) { <span class="text-xs">(kommt später)</span> }
                         </label>
                     }

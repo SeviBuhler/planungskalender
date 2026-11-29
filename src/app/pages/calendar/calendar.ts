@@ -699,6 +699,7 @@ export class Calendar {
         await this.store.replace(remove, inputs);
       }
       this.closeForm();
+      this.saving.set(false); // a form opened while the calendar reloads is ready to use
       await this.reload();
     } catch (error) {
       this.errorText.set(errorMessage(error));
@@ -719,6 +720,7 @@ export class Calendar {
       if (following) await this.store.deleteSeriesFrom(original.seriesId!, original.start);
       else await this.store.delete(original.id);
       this.closeForm();
+      this.saving.set(false); // a form opened while the calendar reloads is ready to use
       await this.reload();
     } catch (error) {
       this.errorText.set(errorMessage(error));
