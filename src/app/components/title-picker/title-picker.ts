@@ -44,6 +44,14 @@ export interface TitleOption {
             @if (option.value === value()) { <span aria-hidden="true">✓</span> }
           </button>
         }
+        @if (newLabel(); as label) {
+          <div class="my-1 h-px bg-black/5 dark:bg-white/10" role="separator"></div>
+          <button role="menuitem" type="button" (click)="open.set(false); create.emit()"
+                  class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left font-semibold text-brand hover:bg-indigo-50 dark:text-brand-soft dark:hover:bg-indigo-800">
+            <svg class="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+            {{ label }}
+          </button>
+        }
       </div>
     }
   `,
@@ -53,6 +61,9 @@ export class TitlePicker {
   readonly value = input<string | null | undefined>(null);
   readonly ariaLabel = input('');
   readonly valueChange = output<string>();
+  // Optional last entry, e.g. "Neue Liste"
+  readonly newLabel = input<string | null>(null);
+  readonly create = output<void>();
   readonly open = signal(false);
   readonly current = computed(() => this.options().find((o) => o.value === this.value()) ?? null);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);

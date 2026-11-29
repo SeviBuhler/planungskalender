@@ -1,5 +1,5 @@
 import { CalendarEvent } from './calendar-layout';
-import { editEventForm, newEventForm, patchEventForm, prepareSave, toggleParticipant, withCategory, withRecurrence } from './event-form';
+import { editEventForm, formChanged, newEventForm, patchEventForm, prepareSave, toggleParticipant, withCategory, withRecurrence } from './event-form';
 
 const event = (changes: Partial<CalendarEvent> = {}): CalendarEvent => ({
   id: 'e1', title: 'Zahnarzt', description: null, locked: false,
@@ -23,6 +23,43 @@ describe('event form', () => {
   it('clears the reminder when switching between timed and all-day', () => {
     const f = patchEventForm({ ...newEventForm(new Date(2026, 10, 3, 9), 'me'), reminder: '15' }, { allDay: true });
     expect(f.reminder).toBe('');
+  });
+
+  it('moves the end along with the start, keeping the length', () => {
+    const f = newEventForm(new Date(2026, 10, 3, 9), 'me'); // 09:00 - 10:00
+    const later = patchEventForm(f, { startTime: '14:30' });
+    expect([later.endDate, later.endTime]).toEqual(['2026-11-03', '15:30']);
+    const nextDay = patchEventForm(later, { startDate: '2026-11-05' });
+    expect([nextDay.endDate, nextDay.endTime]).toEqual(['2026-11-05', '15:30']);
+    // Late in the evening the end moves to the next day
+    const evening = patchEventForm(f, { startTime: '23:30' });
+    expect([evening.endDate, evening.endTime]).toEqual(['2026-11-04', '00:30']);
+  });
+
+  it('keeps an end the user gives together with the start', () => {
+    const f = patchEventForm(newEventForm(new Date(2026, 10, 3, 9), 'me'), { startTime: '11:00', endTime: '11:15' });
+    expect([f.endDate, f.endTime]).toEqual(['2026-11-03', '11:15']);
+  });
+
+  it('keeps the end when the start is cleared or the end lies before the start', () => {
+    const f = newEventForm(new Date(2026, 10, 3, 9), 'me');
+    expect(patchEventForm(f, { startDate: '' }).endDate).toBe('2026-11-03');
+    const broken = { ...f, endDate: '2026-11-02' };
+    expect(patchEventForm(broken, { startTime: '12:00' }).endDate).toBe('2026-11-02');
+  });
+
+  it('moves the end of an all-day event by whole days', () => {
+    const f = editEventForm(event({ allDay: true, start: new Date(2026, 10, 3), end: new Date(2026, 10, 5) })); // 3. - 4.
+    const moved = patchEventForm(f, { startDate: '2026-11-10' });
+    expect([moved.startDate, moved.endDate]).toEqual(['2026-11-10', '2026-11-11']);
+  });
+
+  it('knows whether the user changed the form', () => {
+    const opened = newEventForm(new Date(2026, 10, 3, 9), 'me');
+    expect(formChanged(opened, opened)).toBe(false);
+    expect(formChanged(patchEventForm(opened, { title: 'Kino' }), opened)).toBe(true);
+    expect(formChanged(patchEventForm(patchEventForm(opened, { title: 'Kino' }), { title: '' }), opened)).toBe(false);
+    expect(formChanged(toggleParticipant({ ...opened, householdChoice: 'h1' }, 'u2', 'me'), opened)).toBe(true);
   });
 
   it('makes a new birthday all-day and yearly', () => {

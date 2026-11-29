@@ -110,6 +110,25 @@ describe('Finance', () => {
     expect(component.budget()).toEqual({ month: '2026-10', startBalance: 0, carryOverride: null, incomes: [], expenses: [], priorities: [] });
   });
 
+  it('adds a monthly expense from the + in the header and puts the cursor in its name', async () => {
+    await create();
+    await createPlan('Mein Budget');
+    component.showSummary.set(true);
+    fixture.detectChanges();
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    component.addExpenseFromHeader();
+    fixture.detectChanges();
+    vi.runAllTimers();
+    expect(component.showSummary()).toBe(false);
+    expect(component.budget()?.expenses).toEqual([{ name: '', amountPerUnit: 0, quantity: 1 }]);
+    const inputs = fixture.nativeElement.querySelectorAll('[data-expense-name]');
+    expect(inputs.length).toBe(1);
+    expect(document.activeElement).toBe(inputs[0]);
+    expect(scroll).toHaveBeenCalled();
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+
   it('creates a plan only once when the button is tapped twice', async () => {
     await create();
     component.planName = 'Mein Budget';

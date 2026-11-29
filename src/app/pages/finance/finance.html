@@ -1,7 +1,7 @@
 <div class="min-h-screen bg-gray-300 dark:bg-gray-800 p-3 md:p-6 text-sky-950 dark:text-sky-100" [class.fill-screen]="fillsScreen()">
-    <app-page-header title="Finanzplanung" [customTitle]="state() === 'ready'" [addLabel]="state() === 'ready' ? 'Neuer Plan' : null" (add)="openNewPlan()">
+    <app-page-header title="Finanzplanung" [customTitle]="state() === 'ready'" [addLabel]="state() === 'ready' ? 'Neue Ausgabe' : null" (add)="addExpenseFromHeader()">
         @if (state() === 'ready') {
-            <app-title-picker mobileTitle ariaLabel="Finanzplan" [options]="planTitles()" [value]="plan()?.id" (valueChange)="selectPlan($event)" />
+            <app-title-picker mobileTitle ariaLabel="Finanzplan" [options]="planTitles()" [value]="plan()?.id" (valueChange)="selectPlan($event)" newLabel="Neuer Plan" (create)="openNewPlan()" />
         }
         @if (state() === 'ready' && isOwner()) {
             <button headerActions type="button" aria-label="Plan bearbeiten" [class]="'flex size-11 items-center justify-center rounded-full text-brand dark:text-brand-soft active:scale-95 transition-transform ' + glass" (click)="openSettings()">
@@ -121,7 +121,7 @@
                                 [title]="expense.oneTime ? 'Nur in diesem Monat' : 'Wird in die nächsten Monate übernommen'">
                             {{ expense.oneTime ? 'Einmalig' : 'Monatlich' }}
                         </button>
-                        <input class="col-span-9 sm:col-span-4 p-2 rounded bg-white" [ngModel]="expense.name" (ngModelChange)="setItem('expenses', i, 'name', $event)" placeholder="Wofür? z. B. Miete" />
+                        <input data-expense-name class="col-span-9 sm:col-span-4 p-2 rounded bg-white" [ngModel]="expense.name" (ngModelChange)="setItem('expenses', i, 'name', $event)" placeholder="Wofür? z. B. Miete" />
                         <div class="col-span-10 sm:col-span-5 flex items-center gap-1.5">
                             <span class="relative flex-[5] min-w-0">
                                 <span class="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-xs opacity-60">CHF</span>

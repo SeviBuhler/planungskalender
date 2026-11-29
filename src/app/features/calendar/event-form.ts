@@ -85,7 +85,25 @@ export function editEventForm(event: CalendarEvent): EventForm {
 export function patchEventForm(form: EventForm, changes: Partial<EventForm>): EventForm {
   // The reminder choices differ between timed and all-day events
   if (changes.allDay !== undefined && changes.allDay !== form.allDay) changes = { ...changes, reminder: '' };
+  // A new start moves the end along, so the event keeps its length
+  const startMoved = (changes.startDate !== undefined && changes.startDate !== form.startDate) || (changes.startTime !== undefined && changes.startTime !== form.startTime);
+  if (startMoved && changes.endDate === undefined && changes.endTime === undefined) {
+    const oldStart = fromInputs(form.startDate, form.startTime).getTime();
+    const oldEnd = fromInputs(form.endDate, form.endTime).getTime();
+    const newStart = fromInputs(changes.startDate ?? form.startDate, changes.startTime ?? form.startTime);
+    if (!isNaN(oldStart) && !isNaN(oldEnd) && !isNaN(newStart.getTime()) && oldEnd >= oldStart) {
+      const end = new Date(newStart.getTime() + (oldEnd - oldStart));
+      changes = { ...changes, endDate: dateInput(end), endTime: timeInput(end) };
+    }
+  }
   return { ...form, ...changes };
+}
+
+// Whether the user changed anything since the form was opened
+export function formChanged(form: EventForm, opened: EventForm): boolean {
+  const { original: _a, ...now } = form;
+  const { original: _b, ...before } = opened;
+  return JSON.stringify(now) !== JSON.stringify(before);
 }
 
 // A new birthday is all-day and repeats every year

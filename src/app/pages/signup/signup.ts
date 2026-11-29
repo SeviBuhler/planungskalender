@@ -2,6 +2,7 @@ import { Component, signal } from '@angular/core';
 import { Supabase } from '../../services/supabase'
 import { Router, RouterLink } from '@angular/router'
 import { FormsModule } from '@angular/forms';
+import { authErrorText } from '../../features/auth/auth-error';
 import { PASSWORD_RULE_TEXT, passwordRuleError } from '../../features/auth/password-rule';
 import { readCodeFromClipboard } from '../../features/auth/paste-code';
 import { runBusy } from '../../services/busy';
@@ -38,7 +39,7 @@ export class Signup {
         password: this.password,
         options: { data: { display_name: this.displayName } }
       });
-      if (result.error) throw new Error(`Die Registrierung hat nicht geklappt (${result.error.message}).`);
+      if (result.error) throw new Error(authErrorText(result.error, 'Die Registrierung hat nicht geklappt'));
       if (result.data.session) {
         // Mail confirmation is switched off in Supabase: logged in right away
         await this.done();
@@ -70,7 +71,7 @@ export class Signup {
   async resendCode() {
     await this.run(async () => {
       const { error } = await this.supabase.client.auth.resend({ type: 'signup', email: this.email });
-      if (error) throw new Error(`Der Code konnte nicht gesendet werden (${error.message}).`);
+      if (error) throw new Error(authErrorText(error, 'Der Code konnte nicht gesendet werden'));
     });
   }
 

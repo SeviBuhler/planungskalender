@@ -40,6 +40,8 @@ export class Vault {
   readonly feedTitles = signal(false);
   // Goes up when a household key arrives, so pages show the events they could not read before
   readonly keysVersion = signal(0);
+  // "Später" was chosen: pages stop asking until the user unlocks on purpose
+  readonly dismissed = signal(false);
 
   private userId: string | null = null;
   private privateKey: CryptoKey | null = null;
@@ -51,6 +53,7 @@ export class Vault {
   private loading: Promise<void> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private failures = 0;
+  private pagesWaiting = false; // pages showed an error and load again once the keys are there
 
   constructor(private supabase: Supabase) {
     supabase.client.auth.onAuthStateChange((event) => {
@@ -58,9 +61,12 @@ export class Vault {
     });
   }
 
-  // Resolves once content can be encrypted and decrypted
-  ready(): Promise<void> {
+  // Resolves once content can be encrypted and decrypted. After "Später" only `ask`
+  // (the user wants to unlock or save something) opens the dialog again.
+  ready(ask = false): Promise<void> {
     if (this.state() === 'ready') return Promise.resolve();
+    if (this.dismissed() && !ask && this.state() === 'idle') return Promise.reject(new Error(NOT_UNLOCKED));
+    this.dismissed.set(false);
     const promise = new Promise<void>((resolve, reject) => this.waiting.push({ resolve, reject }));
     if (this.state() === 'idle' || this.state() === 'error') void this.load();
     return promise;
@@ -96,8 +102,10 @@ export class Vault {
 
   // Lets the user step away from the dialog; waiting pages show an error
   cancel() {
-    this.settle(new Error('Die Verschlüsselung ist auf diesem Gerät noch nicht entsperrt.'));
+    this.settle(new Error(NOT_UNLOCKED));
     this.state.set('idle');
+    this.dismissed.set(true);
+    this.pagesWaiting = true;
   }
 
   // ---- Setup, unlock, reset ----
@@ -244,11 +252,6 @@ export class Vault {
           return;
         }
         await this.useKeys(userId, stored.privateKey, row.public_key, row.personal_scope, row.feed_titles);
-        if (this.failures) {
-          // Pages that showed the error load their content again
-          this.failures = 0;
-          this.keysVersion.update((v) => v + 1);
-        }
       } catch (error) {
         this.state.set('error');
         this.errorText.set(errorMessage(error));
@@ -283,6 +286,15 @@ export class Vault {
     await this.syncScopes();
     this.state.set('ready');
     this.settle(null);
+    this.reloadPages();
+  }
+
+  // Pages that showed an error (failed load, "Später") load their content again
+  private reloadPages() {
+    if (!this.failures && !this.pagesWaiting) return;
+    this.failures = 0;
+    this.pagesWaiting = false;
+    this.keysVersion.update((v) => v + 1);
   }
 
   private async syncScopes() {
@@ -392,6 +404,8 @@ export class Vault {
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = null;
     this.failures = 0;
+    this.pagesWaiting = false;
+    this.dismissed.set(false);
     this.userId = this.privateKey = null;
     this.publicKey = this.personal = '';
     this.scopeKeys.clear();
@@ -403,6 +417,7 @@ export class Vault {
   }
 }
 
+const NOT_UNLOCKED = 'Die Verschlüsselung ist auf diesem Gerät noch nicht entsperrt.';
 const RETRY_DELAYS_MS = [10_000, 30_000, 60_000];
 
 async function check(request: PromiseLike<{ error: { message: string } | null }>): Promise<void> {

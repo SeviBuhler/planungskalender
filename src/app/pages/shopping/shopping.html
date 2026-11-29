@@ -1,7 +1,7 @@
 <div class="min-h-screen bg-gray-300 dark:bg-gray-800 p-3 md:p-6 text-sky-950 dark:text-sky-100" [class.fill-screen]="fillsScreen()">
-    <app-page-header title="Einkaufsliste" [customTitle]="state() === 'ready'" [addLabel]="state() === 'ready' ? 'Neue Liste' : null" (add)="openNewList()">
+    <app-page-header title="Einkaufsliste" [customTitle]="state() === 'ready'" [addLabel]="state() === 'ready' ? 'Artikel hinzufügen' : null" (add)="focusNewItem()">
         @if (state() === 'ready') {
-            <app-title-picker mobileTitle ariaLabel="Einkaufsliste" [options]="listTitles()" [value]="list()?.id" (valueChange)="selectList($event)" />
+            <app-title-picker mobileTitle ariaLabel="Einkaufsliste" [options]="listTitles()" [value]="list()?.id" (valueChange)="selectList($event)" newLabel="Neue Liste" (create)="openNewList()" />
         }
         @if (state() === 'ready' && isOwner()) {
             <button headerActions type="button" aria-label="Liste bearbeiten" [class]="'flex size-11 items-center justify-center rounded-full text-brand dark:text-brand-soft active:scale-95 transition-transform ' + glass" (click)="openSettings()">
@@ -106,7 +106,7 @@
                  [class.max-md:flex]="fillsScreen()" [class.max-md:min-h-0]="fillsScreen()" [class.max-md:flex-1]="fillsScreen()" [class.max-md:flex-col]="fillsScreen()" [class.max-md:pb-0]="fillsScreen()">
             <form class="relative flex gap-2 mb-3" (ngSubmit)="addItem()">
                 <div class="flex-1 min-w-0" (focusout)="leaveSuggestions($event)">
-                    <input class="w-full p-2 rounded bg-white" name="newName" [ngModel]="newName" (ngModelChange)="onNameInput($event)" (keydown)="onNameKeydown($event)" (focus)="suggestOpen.set(true)"
+                    <input #newItemInput class="w-full p-2 rounded bg-white" name="newName" [ngModel]="newName" (ngModelChange)="onNameInput($event)" (keydown)="onNameKeydown($event)" (focus)="suggestOpen.set(true)"
                            placeholder="Artikel, z. B. Milch" aria-label="Artikel" autocomplete="off" enterkeyhint="done"
                            role="combobox" aria-controls="shopping-suggestions" [attr.aria-expanded]="showSuggestions()"
                            [attr.aria-activedescendant]="activeSuggestion() >= 0 ? 'suggestion-' + activeSuggestion() : null" />

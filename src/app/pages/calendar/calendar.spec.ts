@@ -7,6 +7,7 @@ import { CalendarEvent, eventsOnDay } from '../../features/calendar/calendar-lay
 import { CalendarStore, EventInput, EventRemoval } from '../../features/calendar/calendar-store';
 import { Household, HouseholdStore } from '../../features/households/household-store';
 import { ConfirmService } from '../../components/confirm/confirm';
+import { Vault } from '../../features/crypto/vault';
 import { canEditParticipants, showsRecurrence } from '../../features/calendar/event-form';
 
 class FakeCalendarStore {
@@ -454,5 +455,83 @@ describe('Calendar', () => {
     expect(localStorage.getItem('fortwo.calendarView')).toBe('week');
     const again = TestBed.createComponent(Calendar).componentInstance;
     expect(again.view()).toBe('week');
+  });
+
+  it('closes an untouched dialog with a tap next to it or Escape', async () => {
+    const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask');
+    component.newEvent();
+    await component.dismissForm();
+    expect(component.form()).toBeNull();
+
+    component.editEvent(store.events[0]);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await fixture.whenStable();
+    expect(component.form()).toBeNull();
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it('asks before throwing away changes and keeps them on "no"', async () => {
+    const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(false);
+    component.newEvent();
+    component.patchForm({ title: 'Kino' });
+    await component.dismissForm();
+    expect(ask).toHaveBeenCalledWith('Änderungen verwerfen?', 'Verwerfen');
+    expect(component.form()?.title).toBe('Kino');
+
+    ask.mockResolvedValue(true);
+    await component.dismissForm();
+    expect(component.form()).toBeNull();
+  });
+
+  it('does not close the dialog while saving or while a question is open', async () => {
+    const confirm = TestBed.inject(ConfirmService);
+    component.newEvent();
+    component.saving.set(true);
+    await component.dismissForm();
+    expect(component.form()).not.toBeNull();
+    component.saving.set(false);
+
+    void confirm.ask('Termin löschen?', 'Löschen');
+    await component.dismissForm();
+    expect(component.form()).not.toBeNull();
+    confirm.answer(false);
+  });
+
+  it('lets Escape answer an open question first, the dialog stays', async () => {
+    const confirm = TestBed.inject(ConfirmService);
+    component.newEvent();
+    component.patchForm({ title: 'Kino' });
+    const answer = confirm.ask('Termin löschen?', 'Löschen');
+    const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    event.preventDefault(); // what the confirm dialog does with the Escape it handles
+    document.dispatchEvent(event);
+    await fixture.whenStable();
+    expect(component.form()?.title).toBe('Kino');
+    confirm.answer(false);
+    expect(await answer).toBe(false);
+  });
+
+  it('clears an old error when a dialog opens', () => {
+    component.errorText.set('Laden fehlgeschlagen');
+    component.newEvent();
+    expect(component.errorText()).toBe('');
+  });
+
+  it('offers to unlock after "Später" and asks the vault on purpose', async () => {
+    const vault = TestBed.inject(Vault);
+    const ready = vi.spyOn(vault, 'ready').mockRejectedValue(new Error('noch nicht entsperrt'));
+    component.errorText.set('Die Verschlüsselung ist auf diesem Gerät noch nicht entsperrt.');
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    const button = () => [...el.querySelectorAll('button')].find((b) => b.textContent?.includes('Jetzt entsperren'));
+    expect(button()).toBeUndefined();
+
+    vault.dismissed.set(true);
+    fixture.detectChanges();
+    button()!.click();
+    await fixture.whenStable();
+    expect(ready).toHaveBeenCalledWith(true);
+    // "Später" again: the hint stays
+    expect(component.errorText()).toContain('noch nicht entsperrt');
   });
 });

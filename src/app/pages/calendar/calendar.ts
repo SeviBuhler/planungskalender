@@ -21,6 +21,7 @@ import { CalendarStore } from '../../features/calendar/calendar-store';
 import {
   EventForm,
   editEventForm,
+  formChanged,
   newEventForm,
   patchEventForm,
   prepareSave,
@@ -84,6 +85,7 @@ function rangeTitle(first: Date, last: Date): string {
   imports: [PageHeader, ViewPicker, SubscribeDialog, ReminderDialog, ImportDialog, EventFormDialog, EventLabel, ScrollToHour],
   templateUrl: './calendar.html',
   styleUrl: './calendar.css',
+  host: { '(document:keydown.escape)': '!$event.defaultPrevented && dismissForm()' },
 })
 export class Calendar {
   readonly weekdays = WEEKDAYS;
@@ -121,6 +123,7 @@ export class Calendar {
   readonly fadeClass = signal('');
 
   readonly form = signal<EventForm | null>(null);
+  private openedForm: EventForm | null = null; // as it was when the dialog opened
   // While saving or deleting: the buttons are locked so a double tap does not save twice
   readonly saving = signal(false);
   readonly subscribeOpen = signal(false);
@@ -221,7 +224,7 @@ export class Calendar {
     private store: CalendarStore,
     private householdStore: HouseholdStore,
     private confirm: ConfirmService,
-    private vault: Vault
+    readonly vault: Vault
   ) {
     this.householdStore.list().then(
       (households) => this.households.set(households),
@@ -268,6 +271,15 @@ export class Calendar {
     } catch (error) {
       this.loadError = errorMessage(error);
       this.errorText.set(this.loadError);
+    }
+  }
+
+  // After "Später": opens the encryption dialog again; the events load once the keys are there
+  async unlockVault() {
+    try {
+      await this.vault.ready(true);
+    } catch {
+      // "Später" again: the hint stays
     }
   }
 
@@ -363,8 +375,7 @@ export class Calendar {
   newEvent(start?: Date) {
     if (this.consumeDrag()) return;
     const from = start ?? new Date(this.date().getFullYear(), this.date().getMonth(), this.date().getDate(), 9);
-    this.errorText.set('');
-    this.form.set(newEventForm(from, this.userId()));
+    this.openForm(newEventForm(from, this.userId()));
   }
 
   newEventAt(hour: number, day = this.date()) {
@@ -378,8 +389,22 @@ export class Calendar {
       this.errorText.set('Dieser Termin ist verschlüsselt und für dich noch nicht freigegeben. Er wird lesbar, sobald ein anderes Mitglied des Haushalts ForTwo öffnet.');
       return;
     }
+    this.openForm(editEventForm(event));
+  }
+
+  private openForm(form: EventForm) {
     this.errorText.set('');
-    this.form.set(editEventForm(event));
+    this.openedForm = form;
+    this.form.set(form);
+  }
+
+  // A tap next to the dialog or Escape: close right away when nothing changed, otherwise ask first,
+  // so a slip of the finger on the phone does not throw the input away
+  async dismissForm() {
+    const f = this.form();
+    if (!f || this.saving() || this.confirm.question()) return;
+    if (this.openedForm && formChanged(f, this.openedForm) && !(await this.confirm.ask('Änderungen verwerfen?', 'Verwerfen'))) return;
+    if (this.form()) this.closeForm();
   }
 
   patchForm(changes: Partial<EventForm>) {
