@@ -1,4 +1,5 @@
 import { Injectable, signal } from '@angular/core';
+import { readSetting, writeSetting } from './local-setting';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 
@@ -18,7 +19,7 @@ export class ThemeService {
 
   set(mode: ThemeMode) {
     this.mode.set(mode);
-    try { localStorage.setItem(THEME_KEY, mode); } catch { /* private mode */ }
+    writeSetting(THEME_KEY, mode);
     this.apply();
   }
 
@@ -30,10 +31,6 @@ export class ThemeService {
 }
 
 function readMode(): ThemeMode {
-  try {
-    const mode = localStorage.getItem(THEME_KEY);
-    return mode === 'light' || mode === 'dark' ? mode : 'system';
-  } catch {
-    return 'system';
-  }
+  const mode = readSetting(THEME_KEY);
+  return mode === 'light' || mode === 'dark' ? mode : 'system';
 }

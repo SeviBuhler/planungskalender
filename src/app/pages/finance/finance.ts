@@ -1,4 +1,5 @@
 import { Component, OnDestroy, computed, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { MonthBudget, PriorityKind, allocate, budgetFor, computedCarry, expenseTotal, resolveCarry } from '../../features/finance/allocate';
@@ -14,6 +15,7 @@ import { TitleOption, TitlePicker } from '../../components/title-picker/title-pi
 import { FinanceSummary } from './finance-summary';
 import { errorMessage } from '../../services/error-message';
 import { runBusy } from '../../services/busy';
+import { readSetting, writeSetting } from '../../services/local-setting';
 
 type ListKey = 'incomes' | 'expenses' | 'priorities';
 type ViewState = 'loading' | 'empty' | 'ready' | 'error';
@@ -37,25 +39,13 @@ function emptyBudget(month: string): MonthBudget {
   return { month, startBalance: 0, carryOverride: null, incomes: [], expenses: [], priorities: [] };
 }
 
-function rememberPlan(id: string) {
-  try {
-    localStorage.setItem(SELECTED_PLAN_KEY, id);
-  } catch {
-    // storage unavailable: the first plan opens next time
-  }
-}
-
-function rememberedPlan(): string | null {
-  try {
-    return localStorage.getItem(SELECTED_PLAN_KEY);
-  } catch {
-    return null;
-  }
-}
+// Without storage the first plan opens next time
+const rememberPlan = (id: string) => writeSetting(SELECTED_PLAN_KEY, id);
+const rememberedPlan = () => readSetting(SELECTED_PLAN_KEY);
 
 @Component({
   selector: 'app-finance',
-  imports: [PageHeader, TitlePicker, FormsModule, RouterLink, Select, FinanceSummary, IconButton, SelectAll],
+  imports: [NgTemplateOutlet, PageHeader, TitlePicker, FormsModule, RouterLink, Select, FinanceSummary, IconButton, SelectAll],
   templateUrl: './finance.html',
 })
 export class Finance implements OnDestroy {

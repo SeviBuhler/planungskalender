@@ -43,6 +43,7 @@ import { GLASS, PHONE_MENU_ITEM, PageHeader } from '../../components/page-header
 import { VIEWS as VIEW_OPTIONS, ViewPicker } from '../../components/view-picker/view-picker';
 import { ScrollToHour } from './scroll-to-hour';
 import { errorMessage } from '../../services/error-message';
+import { readSetting, writeSetting } from '../../services/local-setting';
 
 const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 // Phones show three days in the week view, larger screens Monday to Sunday
@@ -53,12 +54,8 @@ const VIEW_KEY = 'fortwo.calendarView';
 const MAX_TILES = 3;
 
 function savedView(): CalendarView {
-  try {
-    const view = localStorage.getItem(VIEW_KEY) as CalendarView | null;
-    return view && VIEW_OPTIONS.some((o) => o.view === view) ? view : 'month';
-  } catch {
-    return 'month'; // private mode
-  }
+  const view = readSetting(VIEW_KEY) as CalendarView | null;
+  return view && VIEW_OPTIONS.some((o) => o.view === view) ? view : 'month';
 }
 
 function monthsOfYear(year: number) {
@@ -296,7 +293,7 @@ export class Calendar {
     if (view === this.view()) return;
     this.fadeClass.set('anim-fade-in');
     this.view.set(view);
-    try { localStorage.setItem(VIEW_KEY, view); } catch { /* private mode */ }
+    writeSetting(VIEW_KEY, view);
   }
 
   previous() {

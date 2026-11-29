@@ -1,4 +1,5 @@
 import { Injectable, signal } from '@angular/core';
+import { readSetting, writeSetting } from './local-setting';
 
 export type NavSide = 'left' | 'right';
 
@@ -17,7 +18,7 @@ export class NavSideService {
 
   set(side: NavSide) {
     this.side.set(side);
-    try { localStorage.setItem(NAV_SIDE_KEY, side); } catch { /* private mode */ }
+    writeSetting(NAV_SIDE_KEY, side);
     this.apply();
   }
 
@@ -27,9 +28,5 @@ export class NavSideService {
 }
 
 function readSide(): NavSide {
-  try {
-    return localStorage.getItem(NAV_SIDE_KEY) === 'left' ? 'left' : 'right';
-  } catch {
-    return 'right';
-  }
+  return readSetting(NAV_SIDE_KEY) === 'left' ? 'left' : 'right';
 }

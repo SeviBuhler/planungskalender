@@ -7,6 +7,7 @@ import { Passkeys } from '../../features/auth/passkeys';
 import { readCodeFromClipboard } from '../../features/auth/paste-code';
 import { errorMessage } from '../../services/error-message';
 import { runBusy } from '../../services/busy';
+import { readSetting, writeSetting } from '../../services/local-setting';
 
 type Step = 'credentials' | 'code' | 'totp' | 'offer-passkey';
 
@@ -174,7 +175,7 @@ export class Login implements OnInit {
   }
 
   skipPasskey() {
-    try { localStorage.setItem(PASSKEY_DECLINED_KEY, String(Date.now())); } catch { /* private mode */ }
+    writeSetting(PASSKEY_DECLINED_KEY, String(Date.now()));
     this.router.navigate(['/calendar']);
   }
 
@@ -192,7 +193,7 @@ export class Login implements OnInit {
 }
 
 function passkeyDeclined(): boolean {
-  try { return Date.now() - Number(localStorage.getItem(PASSKEY_DECLINED_KEY) ?? 0) < PASSKEY_ASK_AGAIN_MS; } catch { return false; }
+  return Date.now() - Number(readSetting(PASSKEY_DECLINED_KEY) ?? 0) < PASSKEY_ASK_AGAIN_MS;
 }
 
 function codeError(error: { message: string; status?: number; name: string }): string {
