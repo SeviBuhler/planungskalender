@@ -161,6 +161,8 @@ describe('event form', () => {
     expect(seriesEndsSoon(series('2027-01-15'), today)).toBeNull(); // still far away
     expect(seriesEndsSoon(series('2026-10-31'), today)).toBeNull(); // already over
     expect(seriesEndsSoon(editEventForm(event()), today)).toBeNull(); // no series
+    // An imported series with a rule the app does not know can't be extended, so no hint
+    expect(seriesEndsSoon(editEventForm(event({ seriesId: 's1', recurrence: null, recurrenceUntil: '2026-11-24' })), today)).toBeNull();
     expect(seriesEndsSoon(newEventForm(new Date(2026, 10, 3, 9), 'me'), today)).toBeNull();
   });
 
@@ -173,5 +175,7 @@ describe('event form', () => {
     expect(save.inputs.at(-1)?.start).toEqual(new Date(2027, 10, 23, 9)); // last Tuesday before the new end
     expect(save).toMatchObject({ kind: 'replace', remove: { seriesId: 's1', from: occurrence.start } });
     expect(extendSeries(editEventForm(event()))).toEqual({});
+    const leap = event({ start: new Date(2028, 1, 29, 9), end: new Date(2028, 1, 29, 10), seriesId: 's2', recurrence: 'weekly', recurrenceUntil: '2028-02-29' });
+    expect(extendSeries(editEventForm(leap)).recurrenceUntil).toBe('2029-02-28');
   });
 });

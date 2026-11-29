@@ -209,7 +209,10 @@
                         @if (bestPrice(item); as best) {
                             <button class="self-start flex flex-wrap items-center gap-x-1.5 mt-0.5 rounded text-xs text-gray-600 hover:text-fuchsia-700" [attr.aria-expanded]="priceOpenId() === item.id"
                                     (click)="togglePrices(item)" [attr.aria-label]="'Preise für ' + item.name">
-                                <span>ab <span class="font-semibold text-sm text-indigo-950">{{ formatPrice(best.price) }}</span></span>
+                                <span class="font-semibold text-sm text-indigo-950">{{ formatPrice(best.price) }}</span>
+                                @if (unitLabel(best); as unit) {
+                                    <span>({{ unit }})</span>
+                                }
                                 @if (best.promotion) {
                                     <span class="px-1 rounded bg-red-600 text-white">Aktion</span>
                                 }

@@ -569,6 +569,20 @@ describe('Calendar', () => {
     expect(component.form()?.startTime).toBe('14:00');
   });
 
+  it('offers the hours of the week view as buttons, after the events in the tab order', async () => {
+    component.newEvent(new Date(2026, 9, 28, 9));
+    component.patchForm({ title: 'Zahnarzt' });
+    await component.saveEvent();
+    component.setView('week');
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    const slot = el.querySelector('button[aria-label="Neuer Termin am Mittwoch, 28. Oktober um 14:00"]') as HTMLButtonElement;
+    const tile = [...el.querySelectorAll('button')].find((b) => b.title.startsWith('Zahnarzt'))!;
+    expect(tile.compareDocumentPosition(slot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    slot.click();
+    expect([component.form()?.startDate, component.form()?.startTime]).toEqual(['2026-10-28', '14:00']);
+  });
+
   it('saves the event with Enter in the title, but not with Enter on a checkbox', async () => {
     const save = vi.spyOn(component, 'saveEvent').mockResolvedValue();
     component.newEvent();

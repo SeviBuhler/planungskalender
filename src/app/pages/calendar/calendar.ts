@@ -386,6 +386,13 @@ export class Calendar {
     this.openForm(newEventForm(from, this.userId()));
   }
 
+  // "Neuer Termin um 09:00", in the week view with the day: "Neuer Termin am Mittwoch, 28. Oktober um 09:00"
+  // Event tiles come first in the markup, so Tab reaches the events before the free hours
+  slotLabel(hour: number, day?: Date): string {
+    const time = `${String(hour).padStart(2, '0')}:00`;
+    return day ? `Neuer Termin am ${day.toLocaleDateString('de-CH', { weekday: 'long', day: 'numeric', month: 'long' })} um ${time}` : `Neuer Termin um ${time}`;
+  }
+
   newEventAt(hour: number, day = this.date()) {
     this.newEvent(new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour));
   }
