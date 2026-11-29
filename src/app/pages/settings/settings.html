@@ -77,7 +77,7 @@
         <!-- Passkeys -->
         <section class="rounded-lg bg-surface text-fg shadow p-4 flex flex-col gap-3">
             <h2 class="font-semibold text-lg">Passkeys</h2>
-            <p class="text-sm">Mit einem Passkey meldest du dich ohne E-Mail und Passwort an: mit Fingerabdruck, Face ID oder dem Code deines Geräts.</p>
+            <p class="text-sm">Mit einem Passkey meldest du dich ohne E-Mail und Passwort an: mit Fingerabdruck, Face ID oder dem Code deines Geräts. Ist unten ein zweiter Schritt eingeschaltet, folgt danach noch der Code.</p>
 
             @if (passkeySupported()) {
                 <button class="self-start px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white disabled:opacity-60" [disabled]="busy()" (click)="addPasskey()">Passkey für dieses Gerät einrichten</button>
@@ -110,9 +110,17 @@
         <!-- Zweiter Schritt -->
         <section class="rounded-lg bg-surface text-fg shadow p-4 flex flex-col gap-3">
             <h2 class="font-semibold text-lg">Zusätzliche Sicherheit (2FA)</h2>
-            <p class="text-sm">Freiwillig: Nach dem Passwort fragt die Anmeldung zusätzlich nach einem Code. Mit einem Passkey brauchst du keinen Code.</p>
+            <p class="text-sm">Freiwillig: Nach dem Passwort oder dem Passkey fragt die Anmeldung zusätzlich nach einem Code. Auch der Server gibt deine Daten erst nach dem Code heraus.</p>
+            <p class="text-xs text-muted">Grenzen: Beim Code per E-Mail genügt der Zugang zu deinem Postfach (etwa über «Passwort vergessen»), die Authenticator-App schützt auch dann. Was ihr im Haushalt teilt, sehen alle Mitglieder mit ihrer eigenen Anmeldung, es ist also nur so gut geschützt wie die Anmeldung jedes Mitglieds.</p>
 
-            @if (totpSetup(); as setup) {
+            @if (mailConfirming()) {
+                <form class="flex flex-wrap items-center gap-2" (ngSubmit)="confirmMailCode()">
+                    <input class="w-36 p-2 rounded bg-raised text-center tracking-[0.3em]" name="mailCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" [(ngModel)]="mailCode" placeholder="Code" aria-label="Code aus der E-Mail" />
+                    <button class="btn-primary" type="submit" [disabled]="busy()">Bestätigen</button>
+                    <button class="px-4 py-2 rounded-lg shadow bg-raised hover:bg-sunken disabled:opacity-60" type="button" [disabled]="busy()" (click)="setMailCode(true)">Neuen Code schicken</button>
+                    <button class="text-sm underline" type="button" (click)="cancelMailCode()">Abbrechen</button>
+                </form>
+            } @else if (totpSetup(); as setup) {
                 <p class="text-sm">Scanne den QR-Code mit deiner Authenticator-App (z. B. Google Authenticator, Microsoft Authenticator oder 1Password) und gib dann den Code aus der App ein.</p>
                 <img class="w-44 h-44 bg-raised rounded" [src]="setup.qrCode" alt="QR-Code für die Authenticator-App" />
                 <p class="text-xs break-all">Oder diesen Schlüssel von Hand eingeben: <span class="font-mono select-all">{{ setup.secret }}</span></p>

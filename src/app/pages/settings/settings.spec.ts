@@ -139,3 +139,152 @@ describe('Settings account', () => {
     expect(component.deleteConfirm).toBe('');
   });
 });
+
+// The second step part of the options page
+describe('Settings second step', () => {
+  let component: Settings;
+  let calls: string[];
+  let mailError: string | null;
+  let verifyError: boolean;
+  let otpWrong: boolean;
+  let factorAfter: string;
+
+  beforeEach(async () => {
+    calls = [];
+    otpWrong = false;
+    factorAfter = 'none';
+    mailError = null;
+    verifyError = false;
+    const supabase = {
+      async userId() { return 'u1'; },
+      async setMailCode(on: boolean) {
+        calls.push(`mail:${on}`);
+        if (mailError) throw new Error(mailError);
+      },
+      async secondFactor() { return factorAfter; },
+      client: {
+        auth: {
+          getSession: async () => ({ data: { session: { user: { email: 'sevi@example.ch' } } } }),
+          signInWithOtp: async (args: { email: string; options: { shouldCreateUser: boolean } }) => {
+            calls.push(`send:${args.email}:${args.options.shouldCreateUser}`);
+            return { error: null };
+          },
+          verifyOtp: async (args: { email: string; token: string; type: string }) => {
+            calls.push(`check:${args.type}:${args.token}`);
+            return { error: otpWrong ? { message: 'Token has expired or is invalid' } : null };
+          },
+          onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
+          updateUser: async () => {
+            calls.push('updateUser');
+            return { error: null };
+          },
+          mfa: {
+            challengeAndVerify: async () => {
+              calls.push('verify');
+              return { error: verifyError ? { message: 'Invalid' } : null };
+            },
+          },
+        },
+      },
+    };
+    await TestBed.configureTestingModule({
+      imports: [Settings],
+      providers: [
+        provideRouter([]),
+        { provide: Supabase, useValue: supabase },
+        { provide: Passkeys, useValue: {} },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } },
+      ],
+    }).compileComponents();
+    component = TestBed.createComponent(Settings).componentInstance;
+  });
+
+  it('switches the mail code on only after the code from the mail, over the server', async () => {
+    await component.setMailCode(true);
+    expect(calls).toEqual(['send:sevi@example.ch:false']);
+    expect(component.mailConfirming()).toBe(true);
+    expect(component.secondFactor()).toBe('none');
+    component.mailCode = '1234 5678';
+    await component.confirmMailCode();
+    expect(calls).toEqual(['send:sevi@example.ch:false', 'check:email:12345678', 'mail:true']);
+    expect(component.mailConfirming()).toBe(false);
+    expect(component.secondFactor()).toBe('mail');
+    expect(calls).not.toContain('updateUser');
+  });
+
+  it('leaves the mail code off when the code from the mail is wrong', async () => {
+    await component.setMailCode(true);
+    otpWrong = true;
+    component.mailCode = '000000';
+    await component.confirmMailCode();
+    expect(calls).not.toContain('mail:true');
+    expect(component.mailConfirming()).toBe(true);
+    expect(component.mfaError()).toContain('Der Code stimmt nicht');
+    component.cancelMailCode();
+    expect(component.mailConfirming()).toBe(false);
+  });
+
+  it('switches the mail code off and shows what counts afterwards', async () => {
+    component.secondFactor.set('mail');
+    await component.setMailCode(false);
+    expect(calls).toEqual(['mail:false']);
+    expect(component.secondFactor()).toBe('none');
+    expect(component.mfaMessage()).toBe('Der Code per E-Mail ist ausgeschaltet.');
+  });
+
+  it('warns about an authenticator app that shows up after switching the mail code off', async () => {
+    component.secondFactor.set('mail');
+    factorAfter = 'totp';
+    await component.setMailCode(false);
+    expect(component.secondFactor()).toBe('totp');
+    expect(component.mfaMessage()).toContain('nicht selbst eingerichtet');
+  });
+
+  it('keeps the switch when the server refuses', async () => {
+    component.secondFactor.set('mail');
+    mailError = 'Zweiter Anmeldeschritt fehlt';
+    await component.setMailCode(false);
+    expect(component.secondFactor()).toBe('mail');
+    expect(component.mfaError()).toContain('Zweiter Anmeldeschritt fehlt');
+  });
+
+  it('turns the mail code off on the server once the app is confirmed', async () => {
+    component.secondFactor.set('mail');
+    component.totpSetup.set({ factorId: 'f1', qrCode: '', secret: '' });
+    component.totpCode = '123 456';
+    await component.confirmTotp();
+    expect(calls).toEqual(['verify', 'mail:false']);
+    expect(component.secondFactor()).toBe('totp');
+    expect(component.totpSetup()).toBeNull();
+  });
+
+  it('does not touch the mail code when it was off', async () => {
+    component.totpSetup.set({ factorId: 'f1', qrCode: '', secret: '' });
+    await component.confirmTotp();
+    expect(calls).toEqual(['verify']);
+    expect(component.secondFactor()).toBe('totp');
+  });
+
+  it('keeps the setup open when the mail code cannot be turned off, so confirming again does it', async () => {
+    component.secondFactor.set('mail');
+    component.totpSetup.set({ factorId: 'f1', qrCode: '', secret: '' });
+    mailError = 'offline';
+    await component.confirmTotp();
+    expect(component.totpSetup()).not.toBeNull();
+    expect(component.secondFactor()).toBe('mail');
+    expect(component.mfaError()).toContain('noch eingeschaltet');
+    mailError = null;
+    await component.confirmTotp();
+    expect(calls).toEqual(['verify', 'mail:false', 'verify', 'mail:false']);
+    expect(component.secondFactor()).toBe('totp');
+  });
+
+  it('leaves the mail code alone when the app code is wrong', async () => {
+    component.secondFactor.set('mail');
+    component.totpSetup.set({ factorId: 'f1', qrCode: '', secret: '' });
+    verifyError = true;
+    await component.confirmTotp();
+    expect(calls).toEqual(['verify']);
+    expect(component.secondFactor()).toBe('mail');
+  });
+});

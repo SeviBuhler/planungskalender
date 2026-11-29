@@ -17,6 +17,7 @@ import { ShoppingOffline } from '../../features/shopping/shopping-offline';
 import { generateRecoveryCode } from '../../features/crypto/e2ee';
 import { errorMessage } from '../../services/error-message';
 import { runBusy } from '../../services/busy';
+import { codeCheckText } from '../../features/auth/auth-error';
 
 // Setting up the authenticator app: QR code to scan, then the first code from the app
 interface TotpSetup {
@@ -66,6 +67,9 @@ export class Settings implements OnInit {
   readonly secondFactor = signal<SecondFactor>('none');
   readonly totpSetup = signal<TotpSetup | null>(null);
   readonly totpDisabling = signal(false);
+  // Switching on the mail code: waiting for the code from the mail
+  mailCode = '';
+  readonly mailConfirming = signal(false);
   readonly mfaMessage = signal('');
   readonly mfaError = signal('');
 
@@ -239,15 +243,56 @@ export class Settings implements OnInit {
 
   // --- Second step ---
 
+  // Switching on confirms the mailbox with a code first: the new login then has the mail code,
+  // and nobody locks themselves out with a mailbox they cannot reach
   async setMailCode(on: boolean) {
     await this.run(this.mfaError, async () => {
-      const { error } = await this.supabase.client.auth.updateUser({ data: { mfa_mail: on } });
-      if (error) throw new Error(error.message);
-      this.secondFactor.set(on ? 'mail' : 'none');
-      this.mfaMessage.set(on
-        ? 'Ab jetzt bekommst du nach dem Passwort einen Code per E-Mail. Mit einem Passkey brauchst du keinen Code.'
+      this.mfaMessage.set('');
+      if (on) {
+        const email = await this.ownEmail();
+        const { error } = await this.supabase.client.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+        if (error) throw new Error(`Der Code konnte nicht geschickt werden (${errorMessage(error)}).`);
+        this.mailCode = '';
+        this.mailConfirming.set(true);
+        this.mfaMessage.set(`Wir haben dir einen Code an ${email} geschickt. Gib ihn ein, dann ist der Code per E-Mail eingeschaltet.`);
+        return;
+      }
+      await this.supabase.setMailCode(false);
+      // An authenticator app set up meanwhile counts from now on
+      this.secondFactor.set(await this.supabase.secondFactor());
+      this.mfaMessage.set(this.secondFactor() === 'totp'
+        ? 'Der Code per E-Mail ist ausgeschaltet. Für dein Konto ist eine Authenticator-App eingerichtet, sie gilt ab jetzt. Hast du sie nicht selbst eingerichtet, schalte sie mit einem Code aus und ändere dein Passwort.'
         : 'Der Code per E-Mail ist ausgeschaltet.');
     });
+  }
+
+  async confirmMailCode() {
+    await this.run(this.mfaError, async () => {
+      const email = await this.ownEmail();
+      const { error } = await this.supabase.client.auth.verifyOtp({ email, token: this.mailCode.replace(/\s/g, ''), type: 'email' });
+      if (error) throw new Error(codeCheckText(error, 'Der Code stimmt nicht oder ist abgelaufen.'));
+      try {
+        await this.supabase.setMailCode(true);
+      } catch (error) {
+        throw new Error(`Der Code stimmt, aber der Code per E-Mail konnte nicht eingeschaltet werden (${errorMessage(error)}). Lass dir einen neuen Code schicken und versuch es nochmals.`);
+      }
+      this.mailConfirming.set(false);
+      this.secondFactor.set('mail');
+      this.mfaMessage.set('Ab jetzt bekommst du nach dem Passwort einen Code per E-Mail, auch nach einer Anmeldung mit Passkey.');
+    });
+  }
+
+  cancelMailCode() {
+    this.mailConfirming.set(false);
+    this.mfaMessage.set('');
+    this.mfaError.set('');
+  }
+
+  private async ownEmail(): Promise<string> {
+    const { data } = await this.supabase.client.auth.getSession();
+    const email = data.session?.user.email;
+    if (!email) throw new Error('Für dein Konto ist keine E-Mail-Adresse hinterlegt.');
+    return email;
   }
 
   async startTotp() {
@@ -273,8 +318,14 @@ export class Settings implements OnInit {
     await this.run(this.mfaError, async () => {
       const { error } = await this.supabase.client.auth.mfa.challengeAndVerify({ factorId: setup.factorId, code: this.totpCode.replace(/\s/g, '') });
       if (error) throw new Error('Der Code stimmt nicht. Nimm den aktuellen Code aus der App.');
-      // The app replaces the mail code
-      await this.supabase.client.auth.updateUser({ data: { mfa_mail: false } });
+      // The app replaces the mail code. If that fails the setup stays open: confirming again turns it off.
+      if (this.secondFactor() === 'mail') {
+        try {
+          await this.supabase.setMailCode(false);
+        } catch (error) {
+          throw new Error(`Die App ist eingerichtet, aber der Code per E-Mail ist noch eingeschaltet (${errorMessage(error)}). Bestätige nochmals mit dem nächsten Code aus der App.`);
+        }
+      }
       this.totpSetup.set(null);
       this.secondFactor.set('totp');
       this.mfaMessage.set('Die Authenticator-App ist eingerichtet. Ab jetzt fragt die Anmeldung mit Passwort nach dem Code aus der App.');
