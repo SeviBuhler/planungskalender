@@ -54,7 +54,14 @@
     </div>
 }
 <div class="flex flex-col gap-1 text-sm">Erinnerung
-    <app-select ariaLabel="Erinnerung" [options]="f.allDay ? allDayReminderOptions : reminderOptions" [value]="f.reminder" (valueChange)="patch.emit({ reminder: $event })" />
+    @if (!takesPart()) {
+        <span class="text-xs opacity-60">Du nimmst nicht teil, darum bekommst du keine Erinnerung.</span>
+    } @else {
+        <app-select ariaLabel="Erinnerung" [options]="f.allDay ? allDayReminderOptions : reminderOptions" [value]="f.reminder" (valueChange)="patch.emit({ reminder: $event })" />
+    }
+    @if (takesPart() && f.householdChoice !== 'private') {
+        <span class="text-xs opacity-60">{{ f.original ? 'Gilt nur für dich, die anderen behalten ihre eigene.' : 'Gilt für alle Teilnehmenden, danach wählt jede Person ihre eigene.' }}</span>
+    }
 </div>
 <div class="flex flex-col gap-1 text-sm">Kategorie
     <app-select ariaLabel="Kategorie" [options]="categoryOptions" [value]="f.category" (valueChange)="categoryChange.emit($any($event))" />

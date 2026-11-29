@@ -258,6 +258,25 @@ describe('Calendar', () => {
     expect(store.events.find((e) => e.id === 's')!.participants).toEqual(['u2']);
   });
 
+  it('offers a reminder only to participants and says it is their own', async () => {
+    const shared = (participants: string[]): CalendarEvent => ({
+      id: 's', title: 'Yoga', description: null, start: new Date(2026, 9, 29, 18), end: new Date(2026, 9, 29, 19),
+      allDay: false, ownerId: 'u2', householdId: 'h1', category: null, seriesId: null, recurrence: null, recurrenceUntil: null,
+      reminderMinutes: null, birthYear: null, participants,
+    });
+    const el: HTMLElement = fixture.nativeElement;
+    const reminderSelect = () => el.querySelector('[role=dialog] [aria-label=Erinnerung]');
+    component.editEvent(shared(['u2']));
+    fixture.detectChanges();
+    expect(reminderSelect()).toBeNull();
+    expect(el.textContent).toContain('Du nimmst nicht teil, darum bekommst du keine Erinnerung.');
+    component.closeForm();
+    component.editEvent(shared(['u2', 'me']));
+    fixture.detectChanges();
+    expect(reminderSelect()).not.toBeNull();
+    expect(el.textContent).toContain('Gilt nur für dich, die anderen behalten ihre eigene.');
+  });
+
   it('stores all-day events up to the start of the following day', async () => {
     component.newEvent();
     component.patchForm({ title: 'Ferien', allDay: true, startDate: '2026-11-02', endDate: '2026-11-06' });
