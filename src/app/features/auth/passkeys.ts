@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { PasskeyListItem } from '@supabase/supabase-js';
 import { Supabase } from '../../services/supabase';
+import { readSetting, writeSetting } from '../../services/local-setting';
 
 // Login with a passkey (fingerprint, Face ID or device code) instead of e-mail and password.
 // Uses the passkeys of Supabase Auth (beta, switched on in the dashboard under Authentication > Passkeys).
@@ -13,7 +14,7 @@ export class Passkeys {
   private readonly supabase = inject(Supabase);
 
   get registeredHere(): boolean {
-    try { return !!localStorage.getItem(HERE_KEY); } catch { return false; }
+    return !!readSetting(HERE_KEY);
   }
 
   async supported(): Promise<boolean> {
@@ -69,9 +70,9 @@ function passkeyError(error: { message: string; name?: string }): string {
 }
 
 function remember() {
-  try { localStorage.setItem(HERE_KEY, '1'); } catch { /* private mode */ }
+  writeSetting(HERE_KEY, '1');
 }
 
 function forget() {
-  try { localStorage.removeItem(HERE_KEY); } catch { /* private mode */ }
+  writeSetting(HERE_KEY, null);
 }

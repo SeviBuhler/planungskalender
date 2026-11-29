@@ -20,7 +20,7 @@ export interface TitleOption {
     <button type="button" aria-haspopup="menu" [attr.aria-expanded]="open()" [attr.aria-label]="ariaLabel() + ': ' + (current()?.label ?? '')"
             class="flex min-w-0 items-center gap-1 text-left" (click)="open.set(!open())">
       <span class="truncate">{{ current()?.label }}</span>
-      <svg class="size-5 shrink-0 text-[#7040E8] transition-transform dark:text-[#B590FF]" [class.rotate-180]="open()" viewBox="0 0 24 24" fill="none"
+      <svg class="size-5 shrink-0 text-brand transition-transform dark:text-brand-soft" [class.rotate-180]="open()" viewBox="0 0 24 24" fill="none"
            stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10l5 5 5-5" /></svg>
     </button>
     @if (open()) {
@@ -29,7 +29,7 @@ export interface TitleOption {
         @for (option of options(); track option.value) {
           <button role="menuitemradio" type="button" [attr.aria-checked]="option.value === value()" (click)="choose(option.value)"
                   [class]="'flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left ' + (option.value === value()
-                    ? 'bg-[#7040E8]/15 text-[#7040E8] dark:text-[#B590FF]' : 'text-[#25134D] hover:bg-indigo-50 dark:text-sky-100 dark:hover:bg-indigo-800')">
+                    ? 'bg-brand/15 text-brand dark:text-brand-soft' : 'text-ink hover:bg-indigo-50 dark:text-sky-100 dark:hover:bg-indigo-800')">
             <svg class="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               @if (option.shared) {
                 <circle cx="9" cy="8" r="3" /><path d="M3 20a6 6 0 0 1 12 0" /><circle cx="17" cy="9" r="2.5" /><path d="M15.5 14.5A5 5 0 0 1 21 19" />

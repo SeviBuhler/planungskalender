@@ -2,7 +2,7 @@
     <app-page-header title="Kalender" [mobileTitle]="mobileTitle()" addLabel="Neuer Termin" (add)="newEvent()">
         <app-view-picker headerActions [view]="view()" (viewChange)="setView($event)" />
         <ng-container menuItems>
-            <p class="px-3 pt-2 pb-1 text-xs font-semibold uppercase tracking-wider text-[#7040E8] dark:text-[#B590FF] md:hidden">Kalender</p>
+            <p class="px-3 pt-2 pb-1 text-xs font-semibold uppercase tracking-wider text-brand dark:text-brand-soft md:hidden">Kalender</p>
             <button role="menuitem" type="button" [class]="menuItem" (click)="subscribeOpen.set(true)">
                 <svg class="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1" /><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1" />
@@ -28,11 +28,11 @@
     <!-- Phones: the header and the bottom bar take over these controls -->
     <div class="hidden md:flex flex-wrap items-center justify-between gap-2 mb-3">
         <div class="flex rounded-lg shadow overflow-hidden" role="group" aria-label="Ansicht">
-            @for (option of [['year', 'Jahr'], ['month', 'Monat'], ['week', 'Woche'], ['day', 'Tag']]; track option[0]) {
+            @for (option of viewOptions; track option.view) {
                 <button class="px-3 py-1.5"
-                        [class.bg-indigo-600]="view() === option[0]" [class.text-white]="view() === option[0]"
-                        [class.bg-gray-100]="view() !== option[0]" [class.text-indigo-800]="view() !== option[0]"
-                        (click)="setView($any(option[0]))">{{ option[1] }}</button>
+                        [class.bg-indigo-600]="view() === option.view" [class.text-white]="view() === option.view"
+                        [class.bg-gray-100]="view() !== option.view" [class.text-indigo-800]="view() !== option.view"
+                        (click)="setView(option.view)">{{ option.label }}</button>
             }
         </div>
         @if (view() === 'year' || view() === 'month') {
@@ -78,7 +78,7 @@
     @if (!showsToday()) {
         <!-- Phones: back to today, only once the user has paged away from it -->
         <div class="above-bar fixed inset-x-0 bottom-[calc(max(1rem,env(safe-area-inset-bottom))+5rem)] z-30 flex justify-center pointer-events-none md:hidden">
-            <button type="button" [class]="'pointer-events-auto flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold text-[#7040E8] dark:text-[#B590FF] active:scale-95 transition-transform ' + glass"
+            <button type="button" [class]="'pointer-events-auto flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold text-brand dark:text-brand-soft active:scale-95 transition-transform ' + glass"
                     (click)="goToToday()" animate.enter="anim-pop-in" animate.leave="anim-fade-out">
                 <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M9 14l-4-4 4-4" /><path d="M5 10h9a5 5 0 0 1 0 10h-2" />
@@ -139,15 +139,15 @@
                                             <span class="inline-flex h-6 w-6 items-center justify-center rounded-full text-sm"
                                                   [class.bg-indigo-600]="day.isToday" [class.text-white]="day.isToday"
                                                   [class.text-indigo-800]="!day.isToday">{{ day.date.getDate() }}</span>
-                                            @for (event of eventsFor(day.date).slice(0, maxTiles); track event.id) {
+                                            @for (event of day.events.slice(0, maxTiles); track event.id) {
                                                 <button class="block w-full mt-0.5 px-1 rounded text-left text-[11px] md:text-xs truncate ring-sky-600 hover:opacity-80"
                                                         [class]="tileClass(event)" [class.ring-2]="event.householdId" [class.opacity-60]="isInfo(event)"
                                                         (click)="editEvent(event, $event)" [title]="event.title">
-                                                    @if (!event.allDay) { <span class="hidden md:inline">{{ timeLabel(event).slice(0, 5) }} </span> }@if (event.seriesId && !isBirthday(event)) {↻ }@if (isBirthday(event)) {<app-birthday-icon class="mr-0.5" />}@if (isInfo(event)) {<span class="mr-0.5 rounded bg-white/80 px-1 text-[10px] font-semibold">Info</span>}{{ event.title }}@if (age(event); as a) {<span class="opacity-70"> {{ a }}</span>}
+                                                    @if (!event.allDay) { <span class="hidden md:inline">{{ timeLabel(event).slice(0, 5) }} </span> }<app-event-label [event]="event" [info]="isInfo(event)" [withAge]="true" />
                                                 </button>
                                             }
-                                            @if (eventsFor(day.date).length > maxTiles) {
-                                                <span class="block text-[11px] text-indigo-800 mt-0.5">+{{ eventsFor(day.date).length - maxTiles }} weitere</span>
+                                            @if (day.events.length > maxTiles) {
+                                                <span class="block text-[11px] text-indigo-800 mt-0.5">+{{ day.events.length - maxTiles }} weitere</span>
                                             }
                                         </div>
                                     }
@@ -177,7 +177,7 @@
                                                         @for (event of day.allDay; track event.id) {
                                                             <button class="rounded px-1 text-left text-[11px] truncate ring-sky-600 ring-inset hover:opacity-80"
                                                                     [class]="tileClass(event)" [class.ring-2]="event.householdId" [class.opacity-60]="isInfo(event)" (click)="editEvent(event, $event)" [title]="event.title">
-                                                                @if (event.seriesId && !isBirthday(event)) {↻ }@if (isBirthday(event)) {<app-birthday-icon class="mr-0.5" />}@if (isInfo(event)) {<span class="mr-0.5 rounded bg-white/80 px-1 text-[10px] font-semibold">Info</span>}{{ event.title }}@if (age(event); as a) {<span class="opacity-70"> {{ a }}</span>}
+                                                                <app-event-label [event]="event" [info]="isInfo(event)" [withAge]="true" />
                                                             </button>
                                                         }
                                                     </div>
@@ -203,7 +203,7 @@
                                                             [style.left.%]="p.left" [style.width.%]="p.width"
                                                             [class.compact-tile]="isShort(p)"
                                                             (click)="editEvent(p.event, $event)" [title]="p.event.title + ' · ' + timeLabel(p.event)">
-                                                        <b class="block" [class.break-words]="!isShort(p)" [class.truncate]="isShort(p)">@if (p.event.seriesId && !isBirthday(p.event)) {↻ }@if (isBirthday(p.event)) {<app-birthday-icon class="mr-0.5" />}@if (isInfo(p.event)) {<span class="mr-0.5 rounded bg-white/80 px-1 text-[10px] font-semibold">Info</span>}{{ p.event.title }}</b>
+                                                        <b class="block" [class.break-words]="!isShort(p)" [class.truncate]="isShort(p)"><app-event-label [event]="p.event" [info]="isInfo(p.event)" /></b>
                                                         <span class="block truncate opacity-80">{{ timeLabel(p.event) }}</span>
                                                     </button>
                                                 }
@@ -220,7 +220,7 @@
                                         @for (event of page.allDay; track event.id) {
                                             <button class="px-2 py-1 rounded text-left text-sm shadow ring-sky-600 hover:opacity-80"
                                                     [class]="tileClass(event)" [class.ring-2]="event.householdId" [class.opacity-60]="isInfo(event)" (click)="editEvent(event, $event)">
-                                                @if (isBirthday(event)) {<app-birthday-icon class="mr-0.5" />}<b>@if (event.seriesId && !isBirthday(event)) {↻ }@if (isInfo(event)) {<span class="mr-0.5 rounded bg-white/80 px-1 text-[10px] font-semibold">Info</span>}{{ event.title }}</b> · @if (age(event); as a) {wird {{ a }}} @else if (isBirthday(event)) {Geburtstag} @else {Ganztägig}
+                                                <b><app-event-label [event]="event" [info]="isInfo(event)" /></b> · @if (age(event); as a) {wird {{ a }}} @else if (isBirthday(event)) {Geburtstag} @else {Ganztägig}
                                             </button>
                                         }
                                     </div>
@@ -243,7 +243,7 @@
                                                         [style.left.%]="p.left" [style.width.%]="p.width"
                                                         [class.compact-tile]="isShort(p)"
                                                         (click)="editEvent(p.event, $event)" [title]="p.event.title + ' · ' + timeLabel(p.event)">
-                                                    <b class="block truncate">@if (p.event.seriesId && !isBirthday(p.event)) {↻ }@if (isBirthday(p.event)) {<app-birthday-icon class="mr-0.5" />}@if (isInfo(p.event)) {<span class="mr-0.5 rounded bg-white/80 px-1 text-[10px] font-semibold">Info</span>}{{ p.event.title }}</b>
+                                                    <b class="block truncate"><app-event-label [event]="p.event" [info]="isInfo(p.event)" /></b>
                                                     <span class="block truncate">{{ timeLabel(p.event) }}</span>
                                                     @if (householdName(p.event); as name) {
                                                         <span class="block truncate opacity-70">{{ name }}</span>
@@ -278,98 +278,10 @@
         <div class="dialog-backdrop fixed inset-0 flex items-center justify-center bg-black/40 p-3"
              animate.enter="anim-fade-in" animate.leave="anim-fade-out" (click)="closeForm()">
             <section animate.enter="anim-dialog-in" animate.leave="anim-dialog-out" class="w-full max-w-lg rounded-2xl bg-gray-100 text-indigo-950 shadow-2xl p-4 flex flex-col gap-3" (click)="$event.stopPropagation()">
-                <h2 class="font-semibold text-xl flex items-center gap-2">
-                    @if (f.category === 'birthday') {
-                        <app-birthday-icon />{{ f.original ? 'Geburtstag bearbeiten' : 'Neuer Geburtstag' }}
-                    } @else {
-                        {{ f.original ? 'Termin bearbeiten' : 'Neuer Termin' }}
-                    }
-                </h2>
-                <input class="p-2 rounded bg-white" [ngModel]="f.title" (ngModelChange)="patchForm({ title: $event })" placeholder="Titel" aria-label="Titel" />
-                <label class="flex items-center gap-2 text-sm"><input type="checkbox" [ngModel]="f.allDay" (ngModelChange)="patchForm({ allDay: $event })" /> Ganztägig</label>
-                <div class="grid grid-cols-2 gap-2 text-sm">
-                    <label class="flex flex-col">Beginn
-                        <input class="mt-1 p-2 rounded bg-white" type="date" [ngModel]="f.startDate" (ngModelChange)="patchForm({ startDate: $event })" />
-                    </label>
-                    @if (!f.allDay) {
-                        <label class="flex flex-col">Zeit
-                            <input class="mt-1 p-2 rounded bg-white" type="time" [ngModel]="f.startTime" (ngModelChange)="patchForm({ startTime: $event })" />
-                        </label>
-                    } @else { <span></span> }
-                    <label class="flex flex-col">Ende
-                        <input class="mt-1 p-2 rounded bg-white" type="date" [ngModel]="f.endDate" (ngModelChange)="patchForm({ endDate: $event })" />
-                    </label>
-                    @if (!f.allDay) {
-                        <label class="flex flex-col">Zeit
-                            <input class="mt-1 p-2 rounded bg-white" type="time" [ngModel]="f.endTime" (ngModelChange)="patchForm({ endTime: $event })" />
-                        </label>
-                    }
-                </div>
-                @if (f.original?.seriesId) {
-                    <div class="flex flex-col gap-1 text-sm">Wiederkehrender Termin: Änderung gilt für
-                        <app-select ariaLabel="Änderung gilt für" [options]="scopeOptions" [value]="f.scope" (valueChange)="patchForm({ scope: $any($event) })" />
-                    </div>
-                }
-                @if (showRecurrence(f)) {
-                    <div class="grid grid-cols-2 gap-2 text-sm">
-                        <div class="flex flex-col gap-1">Wiederholen
-                            <app-select ariaLabel="Wiederholen" [options]="recurrenceOptions" [value]="f.recurrence" (valueChange)="setRecurrence($any($event))" />
-                        </div>
-                        @if (f.recurrence !== 'none') {
-                            <label class="flex flex-col">Bis
-                                <input class="mt-1 p-2 rounded bg-white" type="date" [ngModel]="f.recurrenceUntil" (ngModelChange)="patchForm({ recurrenceUntil: $event })" />
-                            </label>
-                        }
-                    </div>
-                }
-                <div class="flex flex-col gap-1 text-sm">Erinnerung
-                    <app-select ariaLabel="Erinnerung" [options]="f.allDay ? allDayReminderOptions : reminderOptions" [value]="f.reminder" (valueChange)="patchForm({ reminder: $event })" />
-                </div>
-                <div class="flex flex-col gap-1 text-sm">Kategorie
-                    <app-select ariaLabel="Kategorie" [options]="categoryOptions" [value]="f.category" (valueChange)="setCategory($any($event))" />
-                </div>
-                @if (f.category === 'birthday') {
-                    <label class="flex flex-col gap-1 text-sm">Geburtsjahr (optional)
-                        <input class="p-2 rounded bg-white" type="number" inputmode="numeric" min="1900" placeholder="z.B. 1996" [ngModel]="f.birthYear" (ngModelChange)="patchForm({ birthYear: $event ?? '' })" />
-                        <span class="text-xs opacity-60">Dann steht im Kalender, wie alt die Person wird.</span>
-                    </label>
-                }
-                <div class="flex flex-col gap-1 text-sm">Wer sieht den Termin?
-                    <app-select ariaLabel="Wer sieht den Termin?" [options]="visibilityOptions()" [value]="f.householdChoice" (valueChange)="patchForm({ householdChoice: $event })" />
-                </div>
-                @if (formMembers(f).length) {
-                    <div class="flex flex-col gap-1 text-sm">Teilnehmende
-                        <div class="flex flex-wrap gap-1.5" role="group" aria-label="Teilnehmende">
-                            @for (m of formMembers(f); track m.id) {
-                                @let creator = m.id === formCreator(f);
-                                @let chosen = creator || f.participants.includes(m.id);
-                                <button type="button" class="px-3 py-1 rounded-full text-sm transition-colors disabled:cursor-default"
-                                        [class]="chosen ? 'bg-indigo-600 text-white' : 'bg-white text-indigo-800 hover:bg-fuchsia-100'"
-                                        [class.opacity-80]="creator" [attr.aria-pressed]="chosen"
-                                        [disabled]="creator || !canEditParticipants(f)" (click)="toggleParticipant(f, m.id)"
-                                        [title]="creator ? 'Erstellt den Termin, nimmt immer teil' : ''">
-                                    {{ chosen ? '✓ ' : '' }}{{ m.name }}@if (creator) {<span class="opacity-70"> · Ersteller</span>}
-                                </button>
-                            }
-                        </div>
-                        <span class="text-xs opacity-60">
-                            @if (!canEditParticipants(f)) { Nur wer den Termin erstellt hat, kann die Teilnehmenden ändern. }
-                            @else { Wer nicht teilnimmt, sieht den Termin nur als Info und bekommt keine Erinnerung. }
-                        </span>
-                    </div>
-                }
-                <textarea class="p-2 rounded bg-white" rows="3" [ngModel]="f.description" (ngModelChange)="patchForm({ description: $event })" placeholder="Beschreibung (optional)" aria-label="Beschreibung"></textarea>
-                @if (errorText()) {
-                    <p class="p-2 rounded bg-red-200 text-red-900 text-sm">{{ errorText() }}</p>
-                }
-                <!-- Stays at the bottom of the card while the fields scroll, so Speichern is always reachable -->
-                <div class="sticky -bottom-4 -mx-4 -mb-4 px-4 pt-3 pb-4 flex flex-wrap gap-2 justify-end bg-gray-100 border-t border-gray-300 shadow-[0_-6px_12px_-8px_rgba(37,19,77,0.35)]">
-                    @if (f.original) {
-                        <button class="mr-auto px-4 py-2 rounded-lg text-red-700 hover:bg-red-100 disabled:opacity-60" [disabled]="saving()" (click)="deleteEvent()">Löschen</button>
-                    }
-                    <button class="px-4 py-2 rounded-lg hover:bg-gray-300" (click)="closeForm()">Abbrechen</button>
-                    <button class="px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white disabled:opacity-60" [disabled]="saving()" (click)="saveEvent()">{{ saving() ? 'Speichert …' : 'Speichern' }}</button>
-                </div>
+                <app-event-form-dialog [form]="f" [saving]="saving()" [errorText]="errorText()" [userId]="userId()"
+                                       [visibilityOptions]="visibilityOptions()" [members]="formMembers(f)"
+                                       (patch)="patchForm($event)" (categoryChange)="setCategory($event)" (recurrenceChange)="setRecurrence($event)"
+                                       (participantToggle)="toggleParticipant(f, $event)" (save)="saveEvent()" (remove)="deleteEvent()" (cancel)="closeForm()" />
             </section>
         </div>
     }

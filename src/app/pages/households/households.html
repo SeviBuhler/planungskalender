@@ -5,7 +5,7 @@
         <p class="text-sm">Alles, was du anlegst, gehört erst einmal nur dir. In einem Haushalt teilst du ausgewählte Module mit anderen: Wer Mitglied ist, sieht die Module, die der Haushalt eingeschaltet hat.</p>
 
         @if (errorText()) {
-            <p class="p-2 rounded bg-red-200 text-red-900 text-sm">{{ errorText() }}</p>
+            <p class="error-box">{{ errorText() }}</p>
         }
 
         @if (loading()) {

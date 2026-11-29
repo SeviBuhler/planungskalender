@@ -74,7 +74,7 @@ const formatDate = (d: Date) => d.toLocaleDateString('de-CH', { day: 'numeric', 
           }
 
           <div class="flex flex-wrap gap-2 justify-end">
-            <button class="px-4 py-2 rounded-lg hover:bg-gray-300" (click)="close()">Abbrechen</button>
+            <button class="btn-ghost" (click)="close()">Abbrechen</button>
             <button class="px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white disabled:opacity-50"
                     [disabled]="busy() || !result()?.events?.length" (click)="import()">Importieren</button>
           </div>
@@ -86,7 +86,7 @@ const formatDate = (d: Date) => d.toLocaleDateString('de-CH', { day: 'numeric', 
         }
 
         @if (errorText()) {
-          <p class="p-2 rounded bg-red-200 text-red-900 text-sm">{{ errorText() }}</p>
+          <p class="error-box">{{ errorText() }}</p>
         }
       </section>
     </div>

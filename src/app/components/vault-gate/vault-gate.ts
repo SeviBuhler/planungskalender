@@ -32,8 +32,8 @@ import { runBusy } from '../../services/busy';
               Ich habe den Code sicher aufbewahrt.
             </label>
             <div class="flex flex-wrap justify-end gap-2">
-              <button class="px-4 py-2 rounded-lg hover:bg-gray-300" [disabled]="busy()" (click)="newCode.set(null)">Zurück</button>
-              <button class="px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white disabled:opacity-60"
+              <button class="btn-ghost" [disabled]="busy()" (click)="newCode.set(null)">Zurück</button>
+              <button class="btn-primary"
                       [disabled]="!saved() || busy()" (click)="finish(code)">{{ busy() ? 'Wird eingerichtet …' : 'Fertig' }}</button>
             </div>
           } @else if (vault.state() === 'setup') {
@@ -45,7 +45,7 @@ import { runBusy } from '../../services/busy';
             </p>
             <p class="text-sm">Dafür bekommst du einmalig einen Wiederherstellungscode.</p>
             <div class="flex flex-wrap justify-end gap-2">
-              <button class="px-4 py-2 rounded-lg hover:bg-gray-300" (click)="vault.cancel()">Später</button>
+              <button class="btn-ghost" (click)="vault.cancel()">Später</button>
               <button class="px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white" (click)="start('setup')">Einrichten</button>
             </div>
           } @else {
@@ -56,14 +56,14 @@ import { runBusy } from '../../services/busy';
                      spellcheck="false" [(ngModel)]="code" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" aria-label="Wiederherstellungscode" />
               <div class="flex flex-wrap items-center justify-end gap-2">
                 <button class="mr-auto text-sm underline" type="button" [disabled]="busy()" (click)="startOver()">Code verloren?</button>
-                <button class="px-4 py-2 rounded-lg hover:bg-gray-300" type="button" (click)="vault.cancel()">Später</button>
-                <button class="px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white disabled:opacity-60" type="submit"
+                <button class="btn-ghost" type="button" (click)="vault.cancel()">Später</button>
+                <button class="btn-primary" type="submit"
                         [disabled]="busy()">{{ busy() ? 'Prüft …' : 'Entsperren' }}</button>
               </div>
             </form>
           }
           @if (errorText()) {
-            <p class="p-2 rounded bg-red-200 text-red-900 text-sm" role="alert">{{ errorText() }}</p>
+            <p class="error-box" role="alert">{{ errorText() }}</p>
           }
         </section>
       </div>

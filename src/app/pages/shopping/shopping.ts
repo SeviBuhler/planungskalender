@@ -15,6 +15,7 @@ import { GLASS, PageHeader } from '../../components/page-header/page-header';
 import { TitleOption, TitlePicker } from '../../components/title-picker/title-picker';
 import { errorMessage } from '../../services/error-message';
 import { runBusy } from '../../services/busy';
+import { readSetting, writeSetting } from '../../services/local-setting';
 
 type ViewState = 'loading' | 'empty' | 'ready' | 'error';
 type Panel = 'none' | 'new' | 'settings';
@@ -46,21 +47,9 @@ export function oneMore(quantity: string | null): string | null {
 // One row of the dropdown under the item input: an item typed before or a product
 export type Suggestion = { kind: 'own'; name: string } | { kind: 'product'; product: Product };
 
-function rememberList(id: string) {
-  try {
-    localStorage.setItem(SELECTED_LIST_KEY, id);
-  } catch {
-    // storage unavailable: the first list opens next time
-  }
-}
-
-function rememberedList(): string | null {
-  try {
-    return localStorage.getItem(SELECTED_LIST_KEY);
-  } catch {
-    return null;
-  }
-}
+// Without storage the first list opens next time
+const rememberList = (id: string) => writeSetting(SELECTED_LIST_KEY, id);
+const rememberedList = () => readSetting(SELECTED_LIST_KEY);
 
 function optional(text: string): string | null {
   return text.trim() || null;
