@@ -20,7 +20,7 @@
 --   Code per E-Mail: ein Nachweis über das Postfach (Code, Link, Bestätigung, «Passwort vergessen»).
 --     Weder ein App-Code noch ein Passkey zählt: wer nur das Passwort kennt, könnte selbst eine
 --     App oder einen Passkey einrichten und damit an der E-Mail vorbei.
---   Authenticator-App (bestätigt): aal2, also der App-Code. Ein Passkey zählt aus demselben Grund
+--   Authenticator-App (bestätigt): der App-Code (totp in amr). Ein Passkey zählt aus demselben Grund
 --     nicht, und Postfach oder Passwort genügen nicht.
 -- Ohne Anmeldung (anon) entscheiden die übrigen Regeln.
 create or replace function public.second_step_ok()
@@ -50,7 +50,7 @@ begin
         select 1 from auth.mfa_factors f
         where f.user_id = auth.uid() and f.factor_type = 'totp' and f.status = 'verified'
     ) then
-        return coalesce(claims ->> 'aal', '') = 'aal2' or methods && array['totp', 'mfa/totp'];
+        return methods && array['totp', 'mfa/totp'];
     end if;
 
     return true;
@@ -114,6 +114,14 @@ begin
     end if;
     if not coalesce(public.second_step_ok(), false) then
         raise exception 'Zweiter Anmeldeschritt fehlt' using errcode = '42501';
+    end if;
+    -- Einschalten nur mit bestätigtem Postfach (die App schickt dafür zuerst einen Code)
+    if coalesce(enabled, false) and not exists (
+        select 1 from jsonb_array_elements(case when jsonb_typeof(auth.jwt() -> 'amr') = 'array' then auth.jwt() -> 'amr' else '[]'::jsonb end) m
+        where (case jsonb_typeof(m) when 'string' then m #>> '{}' else m ->> 'method' end)
+              in ('otp', 'magiclink', 'email/signup', 'recovery', 'invite', 'email_change')
+    ) then
+        raise exception 'Zuerst das Postfach mit einem Code bestätigen' using errcode = '42501';
     end if;
     update auth.users
     set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || jsonb_build_object('mfa_mail', coalesce(enabled, false))

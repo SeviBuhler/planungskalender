@@ -271,7 +271,11 @@ export class Settings implements OnInit {
       const email = await this.ownEmail();
       const { error } = await this.supabase.client.auth.verifyOtp({ email, token: this.mailCode.replace(/\s/g, ''), type: 'email' });
       if (error) throw new Error(codeCheckText(error, 'Der Code stimmt nicht oder ist abgelaufen.'));
-      await this.supabase.setMailCode(true);
+      try {
+        await this.supabase.setMailCode(true);
+      } catch (error) {
+        throw new Error(`Der Code stimmt, aber der Code per E-Mail konnte nicht eingeschaltet werden (${errorMessage(error)}). Lass dir einen neuen Code schicken und versuch es nochmals.`);
+      }
       this.mailConfirming.set(false);
       this.secondFactor.set('mail');
       this.mfaMessage.set('Ab jetzt bekommst du nach dem Passwort einen Code per E-Mail, auch nach einer Anmeldung mit Passkey.');

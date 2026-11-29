@@ -5,13 +5,17 @@ import { Supabase } from './supabase';
 // A stand-in for the Supabase client with the parts the second step uses
 function fakeClient(opts: { appMeta?: Record<string, unknown>; userMeta?: Record<string, unknown>; storedMeta?: Record<string, unknown>; offline?: boolean; totp?: number; rpcError?: string; refreshError?: string }) {
   const calls: string[] = [];
-  const user = { app_metadata: opts.appMeta ?? {}, user_metadata: opts.userMeta ?? {} };
+  const factors = [
+    ...Array.from({ length: opts.totp ?? 0 }, (_, i) => ({ id: `f${i}`, factor_type: 'totp', status: 'verified' })),
+    // An app setup that was never finished does not count
+    { id: 'open', factor_type: 'totp', status: 'unverified' },
+  ];
+  const user = { app_metadata: opts.appMeta ?? {}, user_metadata: opts.userMeta ?? {}, factors };
   const client = {
     auth: {
       // getUser asks the server; the session is what this device stored at the last login or refresh
       getUser: async () => (opts.offline ? { data: { user: null }, error: { message: 'Failed to fetch' } } : { data: { user }, error: null }),
       getSession: async () => ({ data: { session: { user: { ...user, app_metadata: opts.storedMeta ?? user.app_metadata } } } }),
-      mfa: { listFactors: async () => ({ data: { totp: Array.from({ length: opts.totp ?? 0 }, (_, i) => ({ id: `f${i}` })) } }) },
       refreshSession: async () => {
         calls.push('refresh');
         if (opts.refreshError) throw new Error(opts.refreshError);

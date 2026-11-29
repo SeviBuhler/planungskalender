@@ -64,8 +64,7 @@ export class Supabase {
         const { data: fresh } = await this.supabase.auth.getUser();
         const user = fresh?.user ?? (await this.supabase.auth.getSession()).data.session?.user;
         if (user?.app_metadata?.['mfa_mail'] === true) return 'mail';
-        const { data: factors } = await this.supabase.auth.mfa.listFactors();
-        return factors?.totp.length ? 'totp' : 'none';
+        return user?.factors?.some((f) => f.factor_type === 'totp' && f.status === 'verified') ? 'totp' : 'none';
     }
 
     // Switches the mail code on or off (needs a finished second step)
