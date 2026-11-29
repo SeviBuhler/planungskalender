@@ -25,8 +25,8 @@ class FakeSupabase {
         this.calls.push('password');
         return { error: this.passwordError };
       },
-      signInWithOtp: async (args: { email: string }) => {
-        this.calls.push(`otp:${args.email}`);
+      signInWithOtp: async (args: { email: string; options?: { shouldCreateUser?: boolean } }) => {
+        this.calls.push(`otp:${args.email}:create=${args.options?.shouldCreateUser}`);
         return { error: this.otpError };
       },
       resend: async (args: { type: string }) => {
@@ -38,8 +38,8 @@ class FakeSupabase {
         if (!this.verifyError) this.trustState = 'trusted';
         return { error: this.verifyError };
       },
-      signOut: async () => {
-        this.calls.push('signOut');
+      signOut: async (args?: { scope?: string }) => {
+        this.calls.push(`signOut:${args?.scope}`);
         return { error: null };
       },
       mfa: {
@@ -108,7 +108,7 @@ describe('Login', () => {
     component.email = 'sevi@example.ch';
     await component.handleLogin();
     expect(component.step()).toBe('code');
-    expect(supabase.calls).toContain('otp:sevi@example.ch');
+    expect(supabase.calls).toContain('otp:sevi@example.ch:create=false');
 
     component.code = '1234 5678';
     await component.verifyCode();
@@ -167,6 +167,7 @@ describe('Login', () => {
     component.email = 'sevi@example.ch';
     await component.handleForgotPassword();
     expect(component.codePurpose()).toBe('forgot-password');
+    expect(supabase.calls).toContain('otp:sevi@example.ch:create=false');
     component.code = '12345678';
     await component.verifyCode();
     expect(navigate).toHaveBeenCalledWith(['/settings'], { queryParams: { password: 1 } });
@@ -185,6 +186,6 @@ describe('Login', () => {
     await component.handleLogin();
     await component.backToStart();
     expect(component.step()).toBe('credentials');
-    expect(supabase.calls).toContain('signOut');
+    expect(supabase.calls).toContain('signOut:local');
   });
 });

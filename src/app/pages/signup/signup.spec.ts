@@ -92,9 +92,13 @@ describe('Signup', () => {
 
   it('logs in right away when mail confirmation is off', async () => {
     supabase.signUpSession = { user: { id: 'u1' } };
+    component.displayName = '  Kim ';
     component.email = 'neu@example.ch';
     component.password = 'Sicher#Pass1!';
     await component.handleSignup();
+    expect(component.step()).toBe('form');
+    expect(supabase.calls.some((c) => c.startsWith('verify:'))).toBe(false);
+    expect(supabase.profileUpdates).toEqual([{ display_name: 'Kim' }]);
     expect(navigate).toHaveBeenCalledWith(['/login']);
   });
 });
