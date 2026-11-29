@@ -1,4 +1,4 @@
-import { Component, OnInit, signal } from '@angular/core';
+import { Component, OnInit, WritableSignal, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { PasskeyListItem } from '@supabase/supabase-js';
@@ -13,6 +13,8 @@ import { NavSide, NavSideService } from '../../services/nav-side';
 import { readCodeFromClipboard } from '../../features/auth/paste-code';
 import { Vault } from '../../features/crypto/vault';
 import { generateRecoveryCode } from '../../features/crypto/e2ee';
+import { errorMessage } from '../../services/error-message';
+import { runBusy } from '../../services/busy';
 
 // Setting up the authenticator app: QR code to scan, then the first code from the app
 interface TotpSetup {
@@ -101,7 +103,7 @@ export class Settings implements OnInit {
     try {
       await this.vault.ready();
     } catch (error) {
-      this.cryptoError.set(messageOf(error));
+      this.cryptoError.set(errorMessage(error));
     }
   }
 
@@ -142,7 +144,7 @@ export class Settings implements OnInit {
       try {
         await this.passkeys.register();
       } catch (error) {
-        throw new Error(`Der Passkey konnte nicht eingerichtet werden (${messageOf(error)}).`);
+        throw new Error(`Der Passkey konnte nicht eingerichtet werden (${errorMessage(error)}).`);
       }
       this.passkeyMessage.set('Der Passkey ist eingerichtet. Ab jetzt kannst du dich damit anmelden.');
       await this.loadPasskeys();
@@ -162,7 +164,7 @@ export class Settings implements OnInit {
     try {
       this.passkeyList.set(await this.passkeys.list());
     } catch (error) {
-      this.passkeyError.set(`Die Passkeys konnten nicht geladen werden (${messageOf(error)}).`);
+      this.passkeyError.set(`Die Passkeys konnten nicht geladen werden (${errorMessage(error)}).`);
     }
   }
 
@@ -284,22 +286,9 @@ export class Settings implements OnInit {
     return value ? new Date(value).toLocaleDateString('de-CH') : '–';
   }
 
-  private async run(errorTarget: ReturnType<typeof signal<string>>, action: () => Promise<void>) {
-    if (this.busy()) return;
-    this.busy.set(true);
-    errorTarget.set('');
-    try {
-      await action();
-    } catch (error) {
-      errorTarget.set(messageOf(error));
-    } finally {
-      this.busy.set(false);
-    }
+  private run(errorTarget: WritableSignal<string>, action: () => Promise<void>) {
+    return runBusy(this.busy, action, errorTarget);
   }
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 function passwordError(code: string | undefined, message: string): string {

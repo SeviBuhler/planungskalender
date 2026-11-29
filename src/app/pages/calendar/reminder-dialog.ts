@@ -1,11 +1,6 @@
 import { Component, output, signal } from '@angular/core';
 import { PushReminders } from '../../features/calendar/push-reminders';
-
-function errorMessage(error: unknown): string {
-  return typeof error === 'object' && error !== null && 'message' in error
-    ? String((error as { message: string }).message)
-    : 'Unbekannter Fehler';
-}
+import { errorMessage } from '../../services/error-message';
 
 // Switches the push reminders of the app on or off for this device
 @Component({

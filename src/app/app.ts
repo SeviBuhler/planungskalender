@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { Router, RouterOutlet } from '@angular/router';
 import { ConfirmDialog } from './components/confirm/confirm';
 import { UpdateBanner } from './components/update/update';
@@ -12,11 +12,9 @@ import { Vault } from './features/crypto/vault';
   selector: 'app-root',
   imports: [RouterOutlet, ConfirmDialog, UpdateBanner, VaultGate],
   templateUrl: './app.html',
-  styleUrl: './app.css',
   host: { '(document:visibilitychange)': 'checkLogin()' }
 })
 export class App {
-  protected readonly title = signal('ForTwo');
   private readonly supabase = inject(Supabase);
   private readonly router = inject(Router);
   // Created at start so the chosen theme follows device changes on every page

@@ -43,6 +43,12 @@ export class Supabase {
         return this.supabase;
     }
 
+    // Id of the logged in user, null without login
+    async userId(): Promise<string | null> {
+        const { data: { session } } = await this.supabase.auth.getSession();
+        return session?.user.id ?? null;
+    }
+
     // Whether the stored login may use the app (see features/auth/trust.ts)
     async trust(): Promise<TrustState> {
         const { data: { session } } = await this.supabase.auth.getSession();

@@ -1,7 +1,8 @@
 import { Component, OnDestroy, computed, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { MonthBudget, PriorityKind, allocate, budgetFor, computedCarry, expenseTotal, nextMonth, resolveCarry } from '../../features/finance/allocate';
+import { MonthBudget, PriorityKind, allocate, budgetFor, computedCarry, expenseTotal, resolveCarry } from '../../features/finance/allocate';
+import { currentMonth, nextMonth, previousMonth } from '../../features/finance/month';
 import { BudgetStore, FinancePlan } from '../../features/finance/budget-store';
 import { Household, HouseholdStore } from '../../features/households/household-store';
 import { ConfirmService } from '../../components/confirm/confirm';
@@ -11,6 +12,8 @@ import { SelectAll } from '../../components/select-all/select-all';
 import { GLASS, PHONE_MENU_ITEM, PageHeader } from '../../components/page-header/page-header';
 import { TitleOption, TitlePicker } from '../../components/title-picker/title-picker';
 import { FinanceSummary } from './finance-summary';
+import { errorMessage } from '../../services/error-message';
+import { runBusy } from '../../services/busy';
 
 type ListKey = 'incomes' | 'expenses' | 'priorities';
 type ViewState = 'loading' | 'empty' | 'ready' | 'error';
@@ -22,23 +25,6 @@ type HouseholdChoice = string;
 
 const SAVE_DELAY_MS = 600;
 const SELECTED_PLAN_KEY = 'financeSelectedPlan';
-
-function previousMonth(month: string): string {
-  const [year, m] = month.split('-').map(Number);
-  const date = new Date(year, m - 2, 1);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-}
-
-function currentMonth(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error || (typeof error === 'object' && error !== null && 'message' in error)
-    ? String((error as { message: string }).message)
-    : 'Unbekannter Fehler';
-}
 
 // Text fields stay text, an empty desired payment means "as much as possible", everything else is a number
 function parseField(field: string, value: string | number | null): string | number | null {
@@ -71,7 +57,6 @@ function rememberedPlan(): string | null {
   selector: 'app-finance',
   imports: [PageHeader, TitlePicker, FormsModule, RouterLink, Select, FinanceSummary, IconButton, SelectAll],
   templateUrl: './finance.html',
-  styleUrl: './finance.css',
 })
 export class Finance implements OnDestroy {
   readonly state = signal<ViewState>('loading');
@@ -396,14 +381,8 @@ export class Finance implements OnDestroy {
   }
 
   // Locks the buttons while a create / save / delete runs, so a double tap does not run it twice
-  private async locked(action: () => Promise<void>) {
-    if (this.busy()) return;
-    this.busy.set(true);
-    try {
-      await action();
-    } finally {
-      this.busy.set(false);
-    }
+  private locked(action: () => Promise<void>) {
+    return runBusy(this.busy, action);
   }
 
 }

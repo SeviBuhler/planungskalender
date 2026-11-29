@@ -18,6 +18,7 @@ import {
   unwrapPrivateKey,
   wrapPrivateKey,
 } from './e2ee';
+import { errorMessage } from '../../services/error-message';
 
 // idle: not asked yet · setup: no keys yet · locked: keys exist, this device needs the recovery code
 export type VaultState = 'idle' | 'loading' | 'setup' | 'locked' | 'ready' | 'error';
@@ -250,8 +251,8 @@ export class Vault {
         }
       } catch (error) {
         this.state.set('error');
-        this.errorText.set(messageOf(error));
-        this.settle(new Error(`Die Schlüssel konnten nicht geladen werden (${messageOf(error)}).`));
+        this.errorText.set(errorMessage(error));
+        this.settle(new Error(`Die Schlüssel konnten nicht geladen werden (${errorMessage(error)}).`));
         this.retryLater();
       } finally {
         this.loading = null;
@@ -365,8 +366,7 @@ export class Vault {
   }
 
   private async currentUser(): Promise<string> {
-    const { data } = await this.supabase.client.auth.getSession();
-    const userId = data.session?.user.id;
+    const userId = await this.supabase.userId();
     if (!userId) throw new Error('Nicht angemeldet');
     if (this.userId && this.userId !== userId) await this.forget(false);
     return userId;
@@ -410,6 +410,3 @@ async function check(request: PromiseLike<{ error: { message: string } | null }>
   if (error) throw error;
 }
 
-function messageOf(error: unknown): string {
-  return typeof error === 'object' && error !== null && 'message' in error ? String((error as { message: string }).message) : String(error);
-}

@@ -1,12 +1,7 @@
 import { Component, computed, output, signal } from '@angular/core';
 import { CalendarFeedStore, feedUrl, webcalUrl } from '../../features/calendar/calendar-feed';
 import { ConfirmService } from '../../components/confirm/confirm';
-
-function errorMessage(error: unknown): string {
-  return typeof error === 'object' && error !== null && 'message' in error
-    ? String((error as { message: string }).message)
-    : 'Unbekannter Fehler';
-}
+import { errorMessage } from '../../services/error-message';
 
 // Shows the secret subscription link so the phone calendar (and its home screen widget)
 // displays the ForTwo events

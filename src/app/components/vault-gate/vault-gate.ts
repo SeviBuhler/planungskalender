@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { ConfirmService } from '../confirm/confirm';
 import { Vault } from '../../features/crypto/vault';
 import { generateRecoveryCode, normalizeRecoveryCode } from '../../features/crypto/e2ee';
+import { runBusy } from '../../services/busy';
 
 // Shown while a page waits for the keys: set up encryption once, or unlock a new device
 // with the recovery code
@@ -130,15 +131,7 @@ export class VaultGate {
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
 
-  private async run(action: () => Promise<void>) {
-    this.busy.set(true);
-    this.errorText.set('');
-    try {
-      await action();
-    } catch (error) {
-      this.errorText.set(error instanceof Error ? error.message : String((error as { message?: string })?.message ?? error));
-    } finally {
-      this.busy.set(false);
-    }
+  private run(action: () => Promise<void>) {
+    return runBusy(this.busy, action, this.errorText);
   }
 }

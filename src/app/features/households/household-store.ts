@@ -4,10 +4,10 @@ import { Vault } from '../crypto/vault';
 
 export type HouseholdModule = 'finance' | 'calendar' | 'shopping';
 
-export const MODULES: { id: HouseholdModule; label: string; available: boolean }[] = [
-  { id: 'finance', label: 'Finanzplanung', available: true },
-  { id: 'calendar', label: 'Kalender', available: true },
-  { id: 'shopping', label: 'Einkaufsliste', available: true },
+export const MODULES: { id: HouseholdModule; label: string }[] = [
+  { id: 'finance', label: 'Finanzplanung' },
+  { id: 'calendar', label: 'Kalender' },
+  { id: 'shopping', label: 'Einkaufsliste' },
 ];
 
 export interface Household {

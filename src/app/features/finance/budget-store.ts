@@ -30,9 +30,8 @@ function toPlan(row: PlanRow): FinancePlan {
 export class BudgetStore {
   constructor(private supabase: Supabase) {}
 
-  async userId(): Promise<string | null> {
-    const { data } = await this.supabase.client.auth.getSession();
-    return data.session?.user.id ?? null;
+  userId(): Promise<string | null> {
+    return this.supabase.userId();
   }
 
   async listPlans(): Promise<FinancePlan[]> {

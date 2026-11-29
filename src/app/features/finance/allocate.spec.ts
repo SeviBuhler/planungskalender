@@ -1,4 +1,4 @@
-import { MonthBudget, PriorityItem, allocate, budgetFor, carryOver, computedCarry, nextMonth, normalizeBudget, resolveCarry } from './allocate';
+import { MonthBudget, PriorityItem, allocate, budgetFor, carryOver, computedCarry, normalizeBudget, resolveCarry } from './allocate';
 
 const debt = (name: string, amount: number, desiredRate: number | null = null): PriorityItem => ({ kind: 'debt', name, amount, desiredRate });
 const saving = (name: string, amount: number, desiredRate: number | null): PriorityItem => ({ kind: 'saving', name, amount, desiredRate });
@@ -108,10 +108,6 @@ describe('carryOver', () => {
     const next = carryOver({ ...BUDGET, expenses: [...BUDGET.expenses, { name: 'Zahnarzt', amountPerUnit: 300, quantity: 1, oneTime: true }] });
 
     expect(next.expenses.map((e) => e.name)).toEqual(['Miete', 'Einkauf']);
-  });
-
-  it('rolls over the year', () => {
-    expect(nextMonth('2026-12')).toBe('2027-01');
   });
 });
 

@@ -2,15 +2,11 @@ import { Component, computed, effect, input, output, signal, untracked } from '@
 import { MonthBudget, resolveCarry } from '../../features/finance/allocate';
 import { BudgetStore, FinancePlan } from '../../features/finance/budget-store';
 import { SummaryPeriod, monthName, periodLabel, periodRange, summarize } from '../../features/finance/summary';
+import { shiftMonth } from '../../features/finance/month';
+import { errorMessage } from '../../services/error-message';
 import { ExportInfo, download, fileName, summaryPdf, summaryXlsx } from '../../features/finance/summary-export';
 
 type LoadState = 'loading' | 'ready' | 'error';
-
-function shiftMonth(month: string, by: number): string {
-  const [year, m] = month.split('-').map(Number);
-  const date = new Date(year, m - 1 + by, 1);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-}
 
 // "Monate" table: grid lines on every cell, sticky header row and month column
 const GRID = 'border-b border-r border-gray-300 px-2 py-1.5 whitespace-nowrap';
@@ -254,7 +250,7 @@ export class FinanceSummary {
       this.state.set('ready');
     } catch (error) {
       if (token !== this.loadToken) return;
-      this.errorText.set(error instanceof Error ? error.message : String((error as { message?: string })?.message ?? error));
+      this.errorText.set(errorMessage(error));
       this.state.set('error');
     }
   }
@@ -275,7 +271,7 @@ export class FinanceSummary {
     try {
       download(await summaryPdf(summary, this.info()), fileName(summary, this.info(), 'pdf'));
     } catch (error) {
-      this.exportError.set(`PDF konnte nicht erstellt werden: ${error instanceof Error ? error.message : error}`);
+      this.exportError.set(`PDF konnte nicht erstellt werden: ${errorMessage(error)}`);
     } finally {
       this.exporting.set(false);
     }
