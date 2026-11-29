@@ -628,6 +628,18 @@ describe('Shopping', () => {
       expect(store.items.some((i) => i.name === 'Butter')).toBe(true);
     });
 
+    it('says so when the server refuses a change sent later in the background', async () => {
+      await openList();
+      store.noReception = true;
+      await component.toggle(component.items()[0]);
+      store.noReception = false;
+      store.failNextUpdate = true; // e.g. no longer allowed
+      await add('Butter');
+      await vi.waitFor(() => expect(component.offline.pending()).toEqual([]));
+      fixture.detectChanges();
+      await vi.waitFor(() => expect(component.errorText()).toBe('Eine Änderung von unterwegs konnte nicht gespeichert werden.'));
+    });
+
     it('forgets the kept lists when another user logs in on this device', async () => {
       await openList();
       fixture.destroy();

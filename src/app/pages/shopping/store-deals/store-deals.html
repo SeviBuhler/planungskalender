@@ -4,7 +4,7 @@
         <button type="button" class="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-white text-sm font-bold hover:bg-fuchsia-500"
                 aria-label="Woher die Preise kommen" [attr.aria-expanded]="menu() === 'info'" (click)="toggleMenu('info')">!</button>
         <span class="flex-1"></span>
-        <button type="button" class="relative flex size-10 shrink-0 items-center justify-center rounded-full bg-raised text-brand shadow-sm active:scale-95 transition-transform"
+        <button type="button" class="relative flex size-10 shrink-0 items-center justify-center rounded-full bg-raised text-brand dark:text-brand-soft shadow-sm active:scale-95 transition-transform"
                 aria-label="Meine Läden" [attr.aria-expanded]="menu() === 'stores'" (click)="toggleMenu('stores')">
             <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9l1.5-5h13L20 9M4 9h16M4 9v1.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0V9M5 12.5V20h14v-7.5M10 20v-4.5h4V20" /></svg>
             <span class="absolute -right-1 -top-1 flex size-5 items-center justify-center rounded-full bg-brand text-[11px] font-semibold text-white">{{ stores.chains().length }}</span>

@@ -142,6 +142,9 @@
                     </div>
                     <span class="font-semibold">Zwischensumme: {{ chf(result().plannedTotal) }} CHF</span>
                 </div>
+                @if (followingError()) {
+                    <p class="mt-3 error-box" role="alert">{{ followingError() }}</p>
+                }
                 @if (expenseChanges().length > 0 && laterMonths().length > 0) {
                     <div class="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-warn text-warn-ink p-2 text-sm" role="status">
                         <span class="flex-1 min-w-48">Geänderte monatliche Ausgaben gelten nur ab {{ monthLabel() }}. {{ laterMonths().length === 1 ? 'Der gespeicherte Folgemonat behält' : 'Die ' + laterMonths().length + ' gespeicherten Folgemonate behalten' }} die alten.</span>

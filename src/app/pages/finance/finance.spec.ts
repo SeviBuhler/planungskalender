@@ -476,6 +476,7 @@ describe('Finance', () => {
       const failing = vi.spyOn(store, 'save').mockRejectedValueOnce(new Error('offline'));
       await component.applyToFollowing();
       expect(component.saveState()).toBe('error');
+      expect(component.followingError()).toContain('noch nicht gespeichert');
       expect(store.rows.get('p0/2026-12')!.expenses[0].amountPerUnit).toBe(1400);
       failing.mockImplementation(save);
 
@@ -502,8 +503,14 @@ describe('Finance', () => {
       });
       await component.applyToFollowing();
       fixture.detectChanges();
-      expect(component.errorText()).toContain('Folgemonat wurde gerade');
+      expect(component.followingError()).toContain('Folgemonat wurde gerade');
+      expect(component.saveState()).not.toBe('error'); // this month itself is saved
       expect(offer()).toBeDefined();
+      // Trying again works without typing anything first
+      vi.mocked(store.save).mockImplementation(save);
+      await component.applyToFollowing();
+      expect(store.rows.get('p0/2026-12')!.expenses[0].amountPerUnit).toBe(1450);
+      expect(component.followingError()).toBe('');
     });
 
     it('offers nothing when there are no saved months after this one', async () => {

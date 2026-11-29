@@ -176,6 +176,14 @@ export class Shopping implements OnDestroy {
     readonly offline: ShoppingOffline
   ) {
     this.init();
+    // A change from the way that the server refused: say so and show the list as it is there
+    effect(() => {
+      const refused = this.offline.refused();
+      if (refused === 0) return;
+      this.offline.refused.set(0);
+      this.errorText.set(refused === 1 ? 'Eine Änderung von unterwegs konnte nicht gespeichert werden.' : `${refused} Änderungen von unterwegs konnten nicht gespeichert werden.`);
+      if (this.list()) this.scheduleReload();
+    });
     // What is shown is kept on the device, so the list also opens without reception
     effect(() => {
       const list = this.list();
@@ -282,10 +290,7 @@ export class Shopping implements OnDestroy {
     const list = this.list();
     if (!list) return;
     const token = ++this.loadToken;
-    if (this.offline.pending().length > 0) {
-      const { dropped } = await this.offline.flush();
-      if (dropped > 0) this.errorText.set(dropped === 1 ? 'Eine Änderung von unterwegs konnte nicht gespeichert werden.' : `${dropped} Änderungen von unterwegs konnten nicht gespeichert werden.`);
-    }
+    if (this.offline.pending().length > 0) await this.offline.flush();
     // A newer load or another list replaced this one meanwhile
     const show = (items: ShoppingItem[]) => token === this.loadToken && this.list()?.id === list.id && this.showItems(list.id, items);
     // Still changes waiting: the list on this device is newer than the one on the server

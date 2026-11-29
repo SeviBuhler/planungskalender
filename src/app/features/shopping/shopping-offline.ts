@@ -58,6 +58,8 @@ export class ShoppingOffline {
   readonly pending = signal<PendingChange[]>([]);
   // The last request failed for lack of reception
   readonly offline = signal(false);
+  // Changes sent later that the server refused (counted until the list shows it)
+  readonly refused = signal(0);
   private userId: string | null = null;
   private sending: Promise<void> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -169,6 +171,7 @@ export class ShoppingOffline {
         this.pending.update((pending) => pending.slice(1));
         this.write((s) => ({ ...s, pending: this.pending() }));
       }
+      if (dropped > 0) this.refused.update((n) => n + dropped);
       if (this.pending().length === 0) this.offline.set(false);
       else this.retryLater();
       return { sent, dropped };

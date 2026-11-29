@@ -111,6 +111,7 @@ export class Finance implements OnDestroy {
   readonly laterMonths = signal<string[]>([]);
   readonly expenseChanges = computed(() => monthlyChanges(this.openedExpenses(), this.expenseOrigins(), this.budget().expenses));
   readonly followingNote = signal('');
+  readonly followingError = signal('');
 
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
   // Saves run one after the other, each with the version the one before returned
@@ -299,6 +300,7 @@ export class Finance implements OnDestroy {
       this.trackExpenses(budget);
       this.laterMonths.set(later);
       this.followingNote.set('');
+      this.followingError.set('');
       this.version = version;
       this.computedCarry.set(carry);
       this.saveState.set('idle');
@@ -327,9 +329,13 @@ export class Finance implements OnDestroy {
     return this.locked(async () => {
       const plan = this.plan();
       if (!plan) return;
+      this.followingError.set('');
       await this.flushSave();
       // Not if this month could not be saved; after loading someone else's version there is nothing left
-      if (this.saveState() === 'error') return;
+      if (this.saveState() === 'error') {
+        this.followingError.set('Dieser Monat ist noch nicht gespeichert, darum wurde nichts übernommen.');
+        return;
+      }
       const changes = this.expenseChanges();
       const expenses = this.budget().expenses;
       if (changes.length === 0) return;
@@ -343,8 +349,8 @@ export class Finance implements OnDestroy {
           count++;
         }
       } catch (error) {
-        this.errorText.set(error instanceof BudgetConflict ? 'Ein Folgemonat wurde gerade von jemand anderem geändert. Bitte nochmals übernehmen.' : errorMessage(error));
-        this.saveState.set('error');
+        // Only the following months failed: this month is saved, so its save state stays
+        this.followingError.set(error instanceof BudgetConflict ? 'Ein Folgemonat wurde gerade von jemand anderem geändert. Bitte nochmals übernehmen.' : errorMessage(error));
         return;
       }
       // Typed meanwhile: those changes are offered again (what was taken over no longer matches there)
