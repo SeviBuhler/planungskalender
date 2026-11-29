@@ -1,0 +1,29 @@
+# Prüft jeden Pull Request und jeden Push auf master: alle Tests und der Produktions-Build.
+# Schlägt ein Test fehl oder baut die App nicht, zeigt GitHub das am Pull Request an.
+name: Tests und Build
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx ng test --watch=false
+      - run: npx ng build
