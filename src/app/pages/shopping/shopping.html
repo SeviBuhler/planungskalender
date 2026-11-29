@@ -154,6 +154,14 @@
                 <button type="submit" class="px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white disabled:opacity-50" [disabled]="!newName.trim()" aria-label="Artikel hinzufügen">+</button>
             </form>
 
+            @if (offline.offline() || offline.pending().length > 0) {
+                <p class="mb-3 p-2 rounded bg-warn text-warn-ink text-sm" role="status">
+                    Offline: du siehst die Liste, wie sie zuletzt auf diesem Gerät war.
+                    @if (offline.pending().length > 0) {
+                        {{ offline.pending().length === 1 ? '1 Änderung wird' : offline.pending().length + ' Änderungen werden' }} gesendet, sobald du wieder Empfang hast.
+                    }
+                </p>
+            }
             @if (errorText() && panel() === 'none') {
                 <p class="mb-3 p-2 rounded bg-alert text-alert-ink text-sm">{{ errorText() }}</p>
             }

@@ -4,6 +4,7 @@ import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { filter, map } from 'rxjs';
+import { ShoppingOffline } from '../../features/shopping/shopping-offline';
 import { Supabase } from '../../services/supabase';
 
 // Stroke icons (24×24) for the phone bar and the menu; fixed markup, so it may skip sanitizing
@@ -150,6 +151,7 @@ export class PageHeader {
   readonly open = signal(false);
   private readonly supabase = inject(Supabase);
   private readonly router = inject(Router);
+  private readonly shoppingOffline = inject(ShoppingOffline);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   // Highlights the gear while one of its pages is shown
   readonly inMenu = toSignal(
@@ -195,7 +197,9 @@ export class PageHeader {
     this.open.set(false);
     // Only this device: without scope Supabase ends the login on every device
     const result = await this.supabase.client.auth.signOut({ scope: 'local' });
-    if (!result.error) this.router.navigate(['/login']);
+    if (result.error) return;
+    this.shoppingOffline.clear(); // the shopping lists kept on this device for use without reception
+    this.router.navigate(['/login']);
   }
 
   private isMenuPage() {

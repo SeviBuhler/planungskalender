@@ -22,11 +22,16 @@ class FakeShoppingStore {
   items: ShoppingItem[] = [];
   listeners = new Map<string, () => void>();
   failNextUpdate = false;
+  // No reception: every request fails like fetch does
+  noReception = false;
+  private reach() {
+    if (this.noReception) throw { message: 'TypeError: Failed to fetch', code: '' };
+  }
   private nextId = 1;
   private clock = 0;
 
   async userId() { return ME; }
-  async listLists() { return [...this.lists]; }
+  async listLists() { this.reach(); return [...this.lists]; }
   async createList(name: string, householdId: string | null) {
     const list = { id: `l${this.nextId++}`, name, ownerId: ME, householdId };
     this.lists.push(list);
@@ -39,8 +44,8 @@ class FakeShoppingStore {
     this.lists = this.lists.filter((l) => l.id !== id);
     this.items = this.items.filter((i) => i.listId !== id);
   }
-  async listItems(listId: string) { return this.items.filter((i) => i.listId === listId).map((i) => ({ ...i })); }
-  async addItem(listId: string, name: string, quantity: string | null, product: { code: string; imageUrl: string | null } | null = null) {
+  async listItems(listId: string) { this.reach(); return this.items.filter((i) => i.listId === listId).map((i) => ({ ...i })); }
+  async addItem(listId: string, name: string, quantity: string | null, product: { code: string; imageUrl: string | null } | null = null) { this.reach();
     const item = {
       id: `i${this.nextId++}`, listId, name, quantity, checked: false, createdAt: String(this.clock++), checkedAt: null,
       productCode: product?.code ?? null, imageUrl: product?.imageUrl ?? null,
@@ -48,7 +53,7 @@ class FakeShoppingStore {
     this.items.push(item);
     return { ...item };
   }
-  async updateItem(id: string, changes: { name?: string; quantity?: string | null; checked?: boolean }) {
+  async updateItem(id: string, changes: { name?: string; quantity?: string | null; checked?: boolean }) { this.reach();
     if (this.failNextUpdate) {
       this.failNextUpdate = false;
       throw new Error('offline');
@@ -57,16 +62,16 @@ class FakeShoppingStore {
     this.items = this.items.map((i) => (i.id === id ? { ...i, ...changes, ...product } : i));
   }
   failDelete = false;
-  async deleteItem(id: string) {
+  async deleteItem(id: string) { this.reach();
     if (this.failDelete) throw new Error('offline');
     this.items = this.items.filter((i) => i.id !== id);
   }
   restored: string[] = [];
-  async restoreItem(item: ShoppingItem) {
+  async restoreItem(item: ShoppingItem) { this.reach();
     this.restored.push(item.id);
     this.items.push({ ...item });
   }
-  async deleteChecked(listId: string) { this.items = this.items.filter((i) => i.listId !== listId || !i.checked); }
+  async deleteChecked(listId: string) { this.reach(); this.items = this.items.filter((i) => i.listId !== listId || !i.checked); }
   async recentNames() { return ['Milch']; }
   subscribe(listId: string, onChange: () => void) {
     this.listeners.set(listId, onChange);
@@ -496,5 +501,101 @@ describe('Shopping', () => {
     expect(oneMore(' 4 ')).toBe('5');
     expect(oneMore('500 g')).toBeNull();
     expect(oneMore('1,5')).toBeNull();
+  });
+
+  describe('without reception', () => {
+    async function openList() {
+      store.lists = [{ id: 'l1', name: 'Wocheneinkauf', ownerId: ME, householdId: null }];
+      store.items = [
+        { id: 'a', listId: 'l1', name: 'Milch', quantity: '2', checked: false, createdAt: '1', checkedAt: null, productCode: null, imageUrl: null },
+        { id: 'b', listId: 'l1', name: 'Brot', quantity: null, checked: false, createdAt: '2', checkedAt: null, productCode: null, imageUrl: null },
+      ];
+      await create();
+      fixture.detectChanges();
+    }
+    const banner = () => (fixture.nativeElement as HTMLElement).querySelector('[role=status]')?.textContent ?? '';
+
+    it('checks items off and adds new ones, and sends them in order once reception is back', async () => {
+      await openList();
+      store.noReception = true;
+      await component.toggle(component.items()[0]);
+      await add('Butter');
+      await component.saveEdit({ ...component.items()[1] }); // not editing: nothing happens
+      fixture.detectChanges();
+      expect(component.errorText()).toBe('');
+      expect(component.checkedItems().map((i) => i.name)).toEqual(['Milch']);
+      expect(component.openItems().map((i) => i.name)).toEqual(['Brot', 'Butter']);
+      expect(banner()).toContain('2 Änderungen werden gesendet, sobald du wieder Empfang hast.');
+      // Reception back, before the list is loaded again
+      store.noReception = false;
+      component.onOnline();
+      await vi.waitFor(() => expect(component.offline.pending()).toEqual([]));
+      await vi.waitFor(() => expect(store.items.find((i) => i.name === 'Butter')).toBeDefined());
+      expect(store.items.find((i) => i.id === 'a')?.checked).toBe(true);
+      fixture.detectChanges();
+      expect(banner()).not.toContain('Offline');
+    });
+
+    it('opens the list as last seen on this device when there is no reception at all', async () => {
+      await openList();
+      await component.toggle(component.items()[1]);
+      fixture.detectChanges();
+      fixture.destroy();
+      TestBed.resetTestingModule();
+      store.noReception = true;
+      await create();
+      fixture.detectChanges();
+      expect(component.state()).toBe('ready');
+      expect(component.list()?.name).toBe('Wocheneinkauf');
+      expect(component.checkedItems().map((i) => i.name)).toEqual(['Brot']);
+      expect(banner()).toContain('Offline: du siehst die Liste, wie sie zuletzt auf diesem Gerät war.');
+    });
+
+    it('keeps changes made without reception over the next start and does not show the older server list', async () => {
+      await openList();
+      store.noReception = true;
+      await component.removeItem(component.items()[0]);
+      fixture.destroy();
+      TestBed.resetTestingModule();
+      store.noReception = false;
+      await create();
+      expect(store.items.map((i) => i.name)).toEqual(['Brot']); // sent on the way in
+      expect(component.items().map((i) => i.name)).toEqual(['Brot']);
+      expect(component.offline.pending()).toEqual([]);
+    });
+
+    it('still reports other errors and puts the item back', async () => {
+      await openList();
+      store.failNextUpdate = true;
+      await component.toggle(component.items()[0]);
+      expect(component.errorText()).toBe('offline');
+      expect(component.items()[0].checked).toBe(false);
+      expect(component.offline.pending()).toEqual([]);
+    });
+
+    it('deletes only the items checked here once reception is back', async () => {
+      await openList();
+      vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+      store.noReception = true;
+      await component.toggle(component.items()[0]);
+      await component.clearChecked();
+      // Meanwhile someone else checks Brot
+      store.items = store.items.map((i) => (i.id === 'b' ? { ...i, checked: true } : i));
+      store.noReception = false;
+      component.onOnline();
+      await vi.waitFor(() => expect(component.offline.pending()).toEqual([]));
+      expect(store.items.map((i) => i.name)).toEqual(['Brot']);
+    });
+
+    it('forgets the kept lists when another user logs in on this device', async () => {
+      await openList();
+      fixture.destroy();
+      TestBed.resetTestingModule();
+      store.userId = async () => 'user-b';
+      store.noReception = true;
+      await create();
+      expect(component.state()).toBe('error');
+      expect(localStorage.getItem('fortwo.shoppingOffline')).toBeNull();
+    });
   });
 });
