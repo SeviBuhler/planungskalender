@@ -50,13 +50,12 @@ const COMPACT_QUERY = '(max-width: 767.98px)';
 const COMPACT_DAYS = 3;
 // Last chosen view, kept across module changes and app restarts
 const VIEW_KEY = 'fortwo.calendarView';
-const VIEWS: CalendarView[] = ['year', 'month', 'week', 'day'];
 const MAX_TILES = 3;
 
 function savedView(): CalendarView {
   try {
     const view = localStorage.getItem(VIEW_KEY) as CalendarView | null;
-    return view && VIEWS.includes(view) ? view : 'month';
+    return view && VIEW_OPTIONS.some((o) => o.view === view) ? view : 'month';
   } catch {
     return 'month'; // private mode
   }
@@ -120,8 +119,6 @@ export class Calendar {
   readonly members = signal<Map<string, HouseholdMember[]>>(new Map());
 
   readonly swipe = new SwipeTrack((direction) => this.slide(direction));
-  readonly dragX = this.swipe.dragX;
-  readonly dragging = this.swipe.dragging;
   readonly trackAnimated = this.swipe.animated;
   readonly trackTransform = this.swipe.transform;
   readonly fadeClass = signal('');
@@ -190,10 +187,6 @@ export class Calendar {
     }));
   });
 
-  readonly yearMonths = computed(() => monthsOfYear(this.date().getFullYear()));
-  readonly dayEvents = computed(() => eventsOnDay(this.visibleEvents(), this.date()));
-  readonly allDayEvents = computed(() => this.dayEvents().filter((e) => e.allDay));
-  readonly positionedEvents = computed(() => layoutDay(this.visibleEvents(), this.date()));
 
   readonly pages = computed(() => {
     const view = this.view();
@@ -295,17 +288,8 @@ export class Calendar {
     return isInfo(event, this.userId());
   }
 
-  // Events shown on one day
-  eventsFor(day: Date): CalendarEvent[] {
-    return eventsOnDay(this.visibleEvents(), day);
-  }
-
   householdName(event: CalendarEvent): string | null {
     return this.households().find((h) => h.id === event.householdId)?.name ?? null;
-  }
-
-  isToday(day: Date): boolean {
-    return isSameDay(day, new Date());
   }
 
   setView(view: CalendarView) {

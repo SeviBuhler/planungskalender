@@ -3,7 +3,7 @@ import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
 
 import { Calendar } from './calendar';
-import { CalendarEvent } from '../../features/calendar/calendar-layout';
+import { CalendarEvent, eventsOnDay } from '../../features/calendar/calendar-layout';
 import { CalendarStore, EventInput, EventRemoval } from '../../features/calendar/calendar-store';
 import { Household, HouseholdStore } from '../../features/households/household-store';
 import { ConfirmService } from '../../components/confirm/confirm';
@@ -84,10 +84,12 @@ describe('Calendar', () => {
 
   afterEach(() => vi.useRealTimers());
 
+  const eventsOn = (day: Date) => eventsOnDay(component.events(), day);
+
   it('loads the events of the visible month', () => {
     expect(component.view()).toBe('month');
     expect(store.ranges[0]).toEqual([new Date(2026, 7, 31), new Date(2026, 11, 7)]);
-    expect(component.eventsFor(new Date(2026, 9, 28)).map((e) => e.title)).toEqual(['Zahnarzt']);
+    expect(eventsOn(new Date(2026, 9, 28)).map((e) => e.title)).toEqual(['Zahnarzt']);
   });
 
   it('switches between year, month and day', () => {
@@ -161,9 +163,9 @@ describe('Calendar', () => {
   it('lets the page follow the pointer and glides to the next page', () => {
     component.onPointerDown(pointer('pointerdown', 300));
     component.onPointerMove(pointer('pointermove', 295));
-    expect(component.dragging()).toBe(false); // too small to be a drag
+    expect(component.swipe.dragging()).toBe(false); // too small to be a drag
     component.onPointerMove(pointer('pointermove', 220));
-    expect(component.dragging()).toBe(true);
+    expect(component.swipe.dragging()).toBe(true);
     expect(component.trackTransform()).toBe('translateX(calc(-100% + -80px))');
 
     component.onPointerUp(pointer('pointerup', 200));
@@ -180,7 +182,7 @@ describe('Calendar', () => {
     component.onPointerMove(at('pointermove', 270, 400));
     component.onPointerUp(at('pointerup', 270, 800));
     expect(component.date().getMonth()).toBe(9);
-    expect(component.dragX()).toBe(0);
+    expect(component.swipe.dragX()).toBe(0);
 
     component.onPointerDown(at('pointerdown', 300, 1000));
     component.onPointerMove(at('pointermove', 290, 1010));
@@ -216,7 +218,7 @@ describe('Calendar', () => {
     expect(created.start).toEqual(new Date(2026, 9, 30, 14));
     expect(created.householdId).toBe('h1');
     expect(component.form()).toBeNull();
-    expect(component.positionedEvents().map((p) => p.event.title)).toEqual(['Kino']);
+    expect(component.pages()[1].positioned.map((p) => p.event.title)).toEqual(['Kino']);
   });
 
   it('lets the creator pick participants, the creator stays fixed', async () => {
@@ -242,7 +244,7 @@ describe('Calendar', () => {
     };
     store.events.push(shared);
     await component.reload();
-    expect(component.isInfo(component.eventsFor(new Date(2026, 9, 29))[0])).toBe(true);
+    expect(component.isInfo(eventsOn(new Date(2026, 9, 29))[0])).toBe(true);
     expect(component.isInfo(store.events[0])).toBe(false); // private
 
     component.editEvent(shared);

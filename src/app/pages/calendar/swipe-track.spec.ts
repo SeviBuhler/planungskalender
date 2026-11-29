@@ -38,4 +38,23 @@ describe('SwipeTrack', () => {
     expect(track.dragX()).toBe(0);
     expect(track.animated()).toBe(true);
   });
+
+  it('snaps back on a flick against the drag direction', () => {
+    track.down(pointer(300, 0));
+    track.move(pointer(260, 500));
+    track.move(pointer(280, 510));
+    track.up(pointer(280, 515));
+    expect(turns).toEqual([]);
+  });
+
+  it('allows clicks again right after the drag', () => {
+    vi.useFakeTimers();
+    track.down(pointer(300, 0));
+    track.move(pointer(200, 500));
+    track.up(pointer(200, 1000));
+    expect(track.suppressClick).toBe(true);
+    vi.runAllTimers();
+    expect(track.suppressClick).toBe(false);
+    vi.useRealTimers();
+  });
 });

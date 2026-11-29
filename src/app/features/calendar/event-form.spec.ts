@@ -80,4 +80,21 @@ describe('event form', () => {
     const f = { ...withCategory(newEventForm(new Date(2026, 10, 3, 9), 'me'), 'birthday'), title: 'Dana', birthYear: '1800' };
     expect(prepareSave(f, 'me', new Set())).toEqual({ error: 'Bitte ein gültiges Geburtsjahr eingeben, z.B. 1996' });
   });
+
+  it('keeps the participants of an event the user did not create', () => {
+    const shared = editEventForm(event({ ownerId: 'u2', householdId: 'h1', participants: ['u2', 'me'] }));
+    const save = prepareSave({ ...shared, title: 'Kino neu' }, 'me', new Set(['me', 'u2']));
+    if (!('kind' in save) || save.kind !== 'update') throw new Error('expected update');
+    expect('participants' in save.input).toBe(false);
+  });
+
+  it('keeps an end of the repetition that is already set', () => {
+    const f = { ...newEventForm(new Date(2026, 10, 3, 9), 'me'), recurrenceUntil: '2026-12-24' };
+    expect(withRecurrence(f, 'weekly').recurrenceUntil).toBe('2026-12-24');
+  });
+
+  it('only sets the category when an existing event becomes a birthday', () => {
+    const f = withCategory(editEventForm(event()), 'birthday');
+    expect([f.category, f.allDay, f.recurrence]).toEqual(['birthday', false, 'none']);
+  });
 });
