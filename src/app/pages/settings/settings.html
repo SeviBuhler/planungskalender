@@ -1,44 +1,261 @@
 <div class="min-h-screen bg-page p-3 md:p-6 text-sky-950 dark:text-sky-100">
     <app-page-header title="Optionen" />
 
-    <div class="max-w-3xl mx-auto flex flex-col gap-4">
-        <!-- Darstellung -->
-        <section class="rounded-lg bg-surface text-fg shadow p-4 flex flex-col gap-3">
-            <h2 class="font-semibold text-lg">Darstellung</h2>
-            <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="Darstellung">
-                @for (t of themes; track t.mode) {
-                    <button class="px-4 py-2 rounded-lg shadow" role="radio" [attr.aria-checked]="theme.mode() === t.mode"
-                            [class]="theme.mode() === t.mode ? 'bg-indigo-600 text-white' : 'bg-raised text-fg'"
-                            (click)="theme.set(t.mode)">{{ t.label }}</button>
-                }
-            </div>
-        </section>
+    <div class="max-w-3xl mx-auto flex flex-col gap-3">
+        <!-- Konto -->
+        <app-option-card heading="Konto" summary="Dein Name, deine E-Mail-Adresse, Konto löschen"
+                         [open]="isOpen('account')" (openChange)="setOpen('account', $event)">
+            <svg icon class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7" /></svg>
 
-        <!-- Handy quer: Seite der Navigation (only phones have the floating bar) -->
-        <section class="md:hidden rounded-lg bg-surface text-fg shadow p-4 flex flex-col gap-3">
-            <h2 class="font-semibold text-lg">Navigation im Querformat</h2>
-            <p class="text-sm">Wenn du das Handy quer hältst, stehen die Navigation und der Plus-Knopf senkrecht am Bildschirmrand.</p>
-            <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="Navigation im Querformat">
-                @for (s of navSides; track s.side) {
-                    <button class="px-4 py-2 rounded-lg shadow" role="radio" [attr.aria-checked]="navSide.side() === s.side"
-                            [class]="navSide.side() === s.side ? 'bg-indigo-600 text-white' : 'bg-raised text-fg'"
-                            (click)="navSide.set(s.side)">{{ s.label }}</button>
+            <p class="text-sm">Du bist angemeldet mit <b class="break-all">{{ email }}</b>.</p>
+            <form class="flex flex-wrap items-end gap-2" (ngSubmit)="saveName()">
+                <label class="flex flex-col gap-1 text-sm grow max-w-sm">
+                    <span class="font-semibold">Dein Name</span>
+                    <span class="text-muted">So sehen dich die anderen Mitglieder deiner Haushalte.</span>
+                    <input class="p-2 rounded bg-raised text-base" name="displayName" autocomplete="name" [(ngModel)]="displayName" />
+                </label>
+                <button class="btn-primary" type="submit" [disabled]="busy()">Name speichern</button>
+            </form>
+
+            <div class="flex flex-col gap-2 border-t border-line-soft pt-4">
+                <h3 class="font-semibold">Konto löschen</h3>
+                @if (!deleting()) {
+                    <p class="text-sm">Löscht dein Konto und alle deine privaten Daten für immer.</p>
+                    <button class="self-start px-3 py-1.5 rounded-lg text-danger hover:bg-danger-soft text-sm disabled:opacity-60" [disabled]="busy()" (click)="deleting.set(true)">Konto löschen …</button>
+                } @else {
+                    <form class="flex flex-col gap-2 rounded-lg bg-danger-softer p-3 text-sm" (ngSubmit)="deleteAccount()">
+                        <p><b>Das passiert:</b> Dein Konto und alles, was nur dir gehört (Termine, Finanzpläne, Einkaufslisten), wird für immer gelöscht.</p>
+                        <p>Was du mit einem Haushalt teilst, bleibt für die anderen Mitglieder erhalten.</p>
+                        <p><b>Das lässt sich nicht rückgängig machen.</b></p>
+                        <label class="flex flex-col gap-1">
+                            Tippe zum Bestätigen LÖSCHEN ein
+                            <input class="p-2 rounded bg-raised text-base max-w-xs" name="deleteConfirm" autocomplete="off" [(ngModel)]="deleteConfirm" />
+                        </label>
+                        <div class="flex flex-wrap gap-2">
+                            <button class="btn-ghost" type="button" [disabled]="busy()" (click)="cancelDelete()">Abbrechen</button>
+                            <button class="px-4 py-2 rounded-lg shadow bg-red-600 hover:bg-red-500 text-white disabled:opacity-60" type="submit"
+                                    [disabled]="busy() || deleteConfirm.trim().toUpperCase() !== 'LÖSCHEN'">Konto endgültig löschen</button>
+                        </div>
+                    </form>
                 }
             </div>
-        </section>
+            @if (accountMessage()) {
+                <p class="text-sm" role="status">{{ accountMessage() }}</p>
+            }
+            @if (accountError()) {
+                <p class="error-box" role="alert">{{ accountError() }}</p>
+            }
+        </app-option-card>
+
+        <!-- Anmeldung & Sicherheit -->
+        <app-option-card heading="Anmeldung und Sicherheit" summary="Passkey, Code beim Anmelden (2FA), Passwort"
+                         [status]="!factorLoaded() ? '' : secondFactor() === 'none' ? '2FA aus' : '2FA an'" [statusOn]="secondFactor() !== 'none'"
+                         [open]="isOpen('security')" (openChange)="setOpen('security', $event)">
+            <svg icon class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3Z" /><path d="m9 12 2 2 4-4" /></svg>
+
+            <!-- Passkeys -->
+            <div class="flex flex-col gap-2">
+                <h3 class="font-semibold">Anmelden mit Passkey</h3>
+                <p class="text-sm">
+                    Mit einem Passkey brauchst du kein Passwort: Du meldest dich mit Fingerabdruck, Face ID oder der PIN deines Geräts an.
+                    Das ist einfacher und sicherer, denn ein Passkey kann nicht erraten werden und funktioniert nicht auf gefälschten Seiten.
+                </p>
+                <p class="text-sm">Richte auf jedem Gerät, das du benutzt, einen eigenen Passkey ein.</p>
+
+                @if (passkeySupported()) {
+                    <button class="self-start btn-primary" [disabled]="busy()" (click)="addPasskey()">Passkey für dieses Gerät einrichten</button>
+                } @else {
+                    <p class="p-2 rounded bg-warn text-warn-ink text-sm">
+                        Auf diesem Gerät oder in diesem Browser geht das leider nicht. Meist fehlt eine Bildschirmsperre (PIN, Fingerabdruck
+                        oder Face ID). Richte sie in den Einstellungen des Geräts ein und öffne die Seite neu.
+                    </p>
+                }
+
+                @if (passkeyMessage()) {
+                    <p class="text-sm">{{ passkeyMessage() }}</p>
+                }
+                @if (passkeyError()) {
+                    <p class="error-box" role="alert">{{ passkeyError() }}</p>
+                }
+
+                @if (passkeyList().length) {
+                    <p class="text-sm font-semibold mt-1">Deine Passkeys</p>
+                    <ul class="flex flex-col gap-2 text-sm">
+                        @for (p of passkeyList(); track p.id) {
+                            <li class="flex flex-wrap items-center justify-between gap-2 rounded bg-raised p-2">
+                                <span>
+                                    <b>{{ p.friendly_name ?? 'Gerät' }}</b>
+                                    <span class="block text-xs text-muted">eingerichtet am {{ formatDate(p.created_at) }} · zuletzt benutzt am {{ formatDate(p.last_used_at) }}</span>
+                                </span>
+                                <button class="text-sm underline disabled:opacity-60" [disabled]="busy()" (click)="removePasskey(p)">Entfernen</button>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+
+            <!-- Zweiter Schritt -->
+            <div class="flex flex-col gap-2 border-t border-line-soft pt-4">
+                <h3 class="font-semibold">Zweiter Schritt beim Anmelden (2FA)</h3>
+                <p class="text-sm">
+                    Freiwilliger Extraschutz: Nach dem Passwort oder dem Passkey gibst du zusätzlich einen kurzen Code ein.
+                    So kommt niemand in dein Konto, auch wenn er dein Passwort kennt.
+                </p>
+                <ul class="text-sm list-disc pl-5 flex flex-col gap-1">
+                    <li><b>Code per E-Mail:</b> Du bekommst bei jeder Anmeldung einen Code an deine E-Mail-Adresse. Am einfachsten.</li>
+                    <li><b>Authenticator-App:</b> Eine App auf deinem Handy zeigt den Code, z. B. Google Authenticator, Microsoft Authenticator oder 1Password.
+                        Am sichersten, denn sie schützt auch, wenn jemand in dein E-Mail-Postfach kommt.</li>
+                </ul>
+
+                @if (mailConfirming()) {
+                    <form class="flex flex-wrap items-center gap-2" (ngSubmit)="confirmMailCode()">
+                        <input class="w-36 p-2 rounded bg-raised text-center tracking-[0.3em]" name="mailCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" [(ngModel)]="mailCode" placeholder="Code" aria-label="Code aus der E-Mail" />
+                        <button class="btn-primary" type="submit" [disabled]="busy()">Bestätigen</button>
+                        <button class="px-4 py-2 rounded-lg shadow bg-raised hover:bg-sunken disabled:opacity-60" type="button" [disabled]="busy()" (click)="setMailCode(true)">Neuen Code schicken</button>
+                        <button class="text-sm underline" type="button" (click)="cancelMailCode()">Abbrechen</button>
+                    </form>
+                } @else if (totpSetup(); as setup) {
+                    <ol class="text-sm list-decimal pl-5 flex flex-col gap-1">
+                        <li>Öffne deine Authenticator-App und scanne diesen QR-Code.</li>
+                        <li>Gib den 6-stelligen Code ein, den die App danach zeigt.</li>
+                    </ol>
+                    <img class="w-44 h-44 bg-raised rounded" [src]="setup.qrCode" alt="QR-Code für die Authenticator-App" />
+                    <p class="text-xs break-all">Scannen geht nicht? Tippe diesen Schlüssel in der App von Hand ein: <span class="font-mono select-all">{{ setup.secret }}</span></p>
+                    <form class="flex flex-wrap items-center gap-2" (ngSubmit)="confirmTotp()">
+                        <input class="w-32 p-2 rounded bg-raised text-center tracking-[0.3em]" name="totpCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" [(ngModel)]="totpCode" placeholder="Code" aria-label="Code aus der App" />
+                        <button class="btn-primary" type="submit" [disabled]="busy()">Bestätigen</button>
+                        <button class="px-4 py-2 rounded-lg shadow bg-raised hover:bg-sunken disabled:opacity-60" type="button" [disabled]="busy()" (click)="pasteTotp()">Kopierten Code einfügen</button>
+                        <button class="text-sm underline" type="button" (click)="cancelTotp()">Abbrechen</button>
+                    </form>
+                } @else {
+                    @switch (secondFactor()) {
+                        @case ('none') {
+                            <p class="text-sm font-semibold">Im Moment: ausgeschaltet.</p>
+                            <div class="flex flex-wrap gap-2">
+                                <button class="btn-primary" [disabled]="busy()" (click)="setMailCode(true)">Code per E-Mail einschalten</button>
+                                <button class="btn-primary" [disabled]="busy()" (click)="startTotp()">Authenticator-App einrichten</button>
+                            </div>
+                        }
+                        @case ('mail') {
+                            <p class="text-sm font-semibold">Im Moment: eingeschaltet mit Code per E-Mail.</p>
+                            <div class="flex flex-wrap gap-2">
+                                <button class="px-4 py-2 rounded-lg shadow bg-raised hover:bg-sunken disabled:opacity-60" [disabled]="busy()" (click)="setMailCode(false)">Ausschalten</button>
+                                <button class="btn-primary" [disabled]="busy()" (click)="startTotp()">Zur Authenticator-App wechseln</button>
+                            </div>
+                        }
+                        @case ('totp') {
+                            <p class="text-sm font-semibold">Im Moment: eingeschaltet mit Authenticator-App.</p>
+                            @if (totpDisabling()) {
+                                <p class="text-sm">Zum Ausschalten brauchst du einen aktuellen Code aus der App.</p>
+                                <form class="flex flex-wrap items-center gap-2" (ngSubmit)="disableTotp()">
+                                    <input class="w-32 p-2 rounded bg-raised text-center tracking-[0.3em]" name="totpOff" inputmode="numeric" autocomplete="one-time-code" maxlength="6" [(ngModel)]="totpCode" placeholder="Code" aria-label="Code aus der App" />
+                                    <button class="btn-primary" type="submit" [disabled]="busy()">Mit Code ausschalten</button>
+                                    <button class="px-4 py-2 rounded-lg shadow bg-raised hover:bg-sunken disabled:opacity-60" type="button" [disabled]="busy()" (click)="pasteTotp()">Kopierten Code einfügen</button>
+                                    <button class="text-sm underline" type="button" (click)="cancelTotp()">Abbrechen</button>
+                                </form>
+                            } @else {
+                                <button class="self-start px-4 py-2 rounded-lg shadow bg-raised hover:bg-sunken disabled:opacity-60" [disabled]="busy()" (click)="totpCode = ''; totpDisabling.set(true)">Ausschalten</button>
+                            }
+                        }
+                    }
+                    <p class="text-xs text-muted">Code per SMS kommt später.</p>
+                }
+
+                @if (mfaMessage()) {
+                    <p class="text-sm">{{ mfaMessage() }}</p>
+                }
+                @if (mfaError()) {
+                    <p class="error-box" role="alert">{{ mfaError() }}</p>
+                }
+                <p class="text-xs text-muted">
+                    Gut zu wissen: Was ihr in einem Haushalt teilt, sehen alle Mitglieder mit ihrer eigenen Anmeldung.
+                    Es ist also nur so gut geschützt wie die Anmeldung jedes Mitglieds.
+                </p>
+            </div>
+
+            <!-- Passwort -->
+            <div class="flex flex-col gap-2 border-t border-line-soft pt-4">
+                <h3 class="font-semibold">Passwort ändern</h3>
+                @if (passwordHint()) {
+                    <p class="text-sm font-semibold">Du hast dich mit einem Code aus der E-Mail angemeldet. Lege hier ein neues Passwort fest.</p>
+                }
+                <p class="text-sm">Regeln für das neue Passwort: {{ passwordRule }}</p>
+                <form class="flex flex-col gap-2 max-w-sm" (ngSubmit)="changePassword()">
+                    <input type="hidden" name="username" autocomplete="username" [value]="email" />
+                    <input class="p-2 rounded bg-raised" name="newPassword" type="password" autocomplete="new-password" [(ngModel)]="newPassword" placeholder="Neues Passwort" aria-label="Neues Passwort" />
+                    <input class="p-2 rounded bg-raised" name="repeatPassword" type="password" autocomplete="new-password" [(ngModel)]="repeatPassword" placeholder="Neues Passwort nochmals" aria-label="Neues Passwort nochmals" />
+                    @if (passwordNeedsCode()) {
+                        <input class="p-2 rounded bg-raised tracking-[0.3em]" name="passwordNonce" inputmode="numeric" autocomplete="one-time-code" [(ngModel)]="passwordNonce" placeholder="Code aus der E-Mail" aria-label="Code aus der E-Mail" />
+                    }
+                    <button class="self-start btn-primary" type="submit" [disabled]="busy()">Passwort speichern</button>
+                </form>
+                @if (passwordMessage()) {
+                    <p class="text-sm">{{ passwordMessage() }}</p>
+                }
+                @if (passwordError()) {
+                    <p class="error-box" role="alert">{{ passwordError() }}</p>
+                }
+            </div>
+        </app-option-card>
 
         <!-- Verschlüsselung -->
-        <section class="rounded-lg bg-surface text-fg shadow p-4 flex flex-col gap-3">
-            <h2 class="font-semibold text-lg">Verschlüsselung</h2>
-            <p class="text-sm">Deine Termine werden auf deinem Gerät verschlüsselt, bevor sie gespeichert werden. Lesen können sie nur du und die Mitglieder des Haushalts, mit dem du sie teilst.</p>
+        <app-option-card heading="Verschlüsselung" summary="Damit nur du und dein Haushalt deine Termine lesen können"
+                         [status]="vault.state() === 'ready' ? 'An' : ''" [statusOn]="true"
+                         [open]="isOpen('encryption')" (openChange)="setOpen('encryption', $event)">
+            <svg icon class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
+
+            <div class="flex flex-col gap-2 text-sm">
+                <p>
+                    <b>Was ist das?</b> ForTwo verwandelt deine Termine schon auf deinem Gerät in eine Geheimschrift, bevor sie im Internet
+                    gespeichert werden. Auf dem Server liegt dann nur ein unlesbarer Zeichensalat.
+                </p>
+                <p>
+                    <b>Wofür ist das gut?</b> Selbst wer an die gespeicherten Daten kommt, auch wir als Betreiber, kann deine Termine nicht lesen
+                    (ausser jemand schaltet unten „Titel zeigen“ ein).
+                    Lesen können sie nur du und die Mitglieder des Haushalts, mit dem du einen Termin teilst.
+                </p>
+                <p>
+                    <b>Was ist verschlüsselt?</b> Titel und Beschreibung deiner Termine. Datum, Uhrzeit, Kategorie, Wiederholung und Erinnerung bleiben lesbar, damit
+                    Kalender und Erinnerungen funktionieren. Finanzen und Einkaufslisten sind noch nicht verschlüsselt.
+                </p>
+            </div>
 
             @if (vault.state() === 'ready') {
-                <p class="text-sm font-semibold">Eingeschaltet und auf diesem Gerät entsperrt.</p>
+                <p class="text-sm font-semibold">Im Moment: eingeschaltet und auf diesem Gerät entsperrt.</p>
 
-                <div class="flex flex-col gap-2">
-                    <h3 class="font-semibold">Titel im Kalender-Abo und in Erinnerungen</h3>
-                    <p class="text-sm">Abo-Link und Push-Erinnerungen entstehen auf dem Server. Ohne diese Option zeigen sie nur „Termin“. Eingeschaltet liegt der Kalender-Schlüssel auf dem Server, dann sind deine Termintitel und die gemeinsamen Termine deiner Haushalte dort lesbar.</p>
-                    <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="Titel im Abo und in Erinnerungen">
+                <div class="flex flex-col gap-2 border-t border-line-soft pt-4">
+                    <h3 class="font-semibold">Wiederherstellungscode</h3>
+                    <p class="text-sm">
+                        Dein Schlüssel zu deinen Terminen: ein langer Code, den du beim Einrichten bekommen hast. Du brauchst ihn, wenn du
+                        ForTwo auf einem neuen Gerät öffnest oder dich abgemeldet hast. Bewahre ihn sicher auf, zum Beispiel im Passwort-Manager oder ausgedruckt.
+                        <b>Ohne ihn kann niemand deine Termine wiederherstellen, auch wir nicht.</b>
+                    </p>
+                    @if (newRecoveryCode(); as code) {
+                        <p class="text-sm">Bewahre den neuen Code sicher auf. Sobald du ihn speicherst, gilt der alte nicht mehr.</p>
+                        <app-recovery-code [code]="code" [(saved)]="recoveryCodeSaved" />
+                        <div class="flex flex-wrap gap-2">
+                            <button class="btn-primary" [disabled]="busy() || !recoveryCodeSaved()" (click)="saveRecoveryCode()">Neuen Code speichern</button>
+                            <button class="text-sm underline" (click)="newRecoveryCode.set(null)">Abbrechen</button>
+                        </div>
+                    } @else {
+                        <p class="text-sm">Code verloren? Solange dieses Gerät entsperrt ist, kannst du hier einen neuen erstellen.</p>
+                        <button class="self-start px-4 py-2 rounded-lg shadow bg-raised hover:bg-sunken" (click)="startRecoveryCode()">Neuen Code erstellen</button>
+                    }
+                </div>
+
+                <div class="flex flex-col gap-2 border-t border-line-soft pt-4">
+                    <h3 class="font-semibold">Termintitel im Kalender-Abo und in Erinnerungen</h3>
+                    <p class="text-sm">
+                        Das Kalender-Abo (zum Beispiel im Handy-Kalender) und die Push-Erinnerungen macht der Server. Weil er deine Termine nicht lesen kann,
+                        steht dort sonst nur „Termin“.
+                    </p>
+                    <ul class="text-sm list-disc pl-5 flex flex-col gap-1">
+                        <li><b>Nur „Termin“:</b> Am sichersten. Deine privaten Termine bleiben nur für dich lesbar, gemeinsame Termine nur
+                            für euch, solange niemand im Haushalt „Titel zeigen“ einschaltet.</li>
+                        <li><b>Titel zeigen:</b> Du siehst die echten Titel, zum Beispiel „Zahnarzt“. Dafür bekommt der Server den Schlüssel
+                            zu deinen Terminen und könnte sie lesen, auch die gemeinsamen Termine deiner Haushalte.</li>
+                    </ul>
+                    <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="Termintitel im Kalender-Abo und in Erinnerungen">
                         <button class="px-4 py-2 rounded-lg shadow disabled:opacity-60" role="radio" [attr.aria-checked]="!vault.feedTitles()" [disabled]="busy()"
                                 [class]="!vault.feedTitles() ? 'bg-indigo-600 text-white' : 'bg-raised text-fg'"
                                 (click)="vault.feedTitles() && setFeedTitles(false)">Nur „Termin“</button>
@@ -47,23 +264,12 @@
                                 (click)="!vault.feedTitles() && setFeedTitles(true)">Titel zeigen</button>
                     </div>
                 </div>
-
-                <div class="flex flex-col gap-2">
-                    <h3 class="font-semibold">Wiederherstellungscode</h3>
-                    @if (newRecoveryCode(); as code) {
-                        <p class="text-sm">Bewahre den neuen Code sicher auf. Nach dem Speichern gilt der alte nicht mehr.</p>
-                        <app-recovery-code [code]="code" [(saved)]="recoveryCodeSaved" />
-                        <div class="flex flex-wrap gap-2">
-                            <button class="btn-primary" [disabled]="busy() || !recoveryCodeSaved()" (click)="saveRecoveryCode()">Neuen Code speichern</button>
-                            <button class="text-sm underline" (click)="newRecoveryCode.set(null)">Abbrechen</button>
-                        </div>
-                    } @else {
-                        <p class="text-sm">Code verloren? Solange dieses Gerät entsperrt ist, kannst du einen neuen erstellen.</p>
-                        <button class="self-start px-4 py-2 rounded-lg shadow bg-raised hover:bg-sunken" (click)="startRecoveryCode()">Neuen Code erstellen</button>
-                    }
-                </div>
             } @else {
-                <button class="self-start px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white" (click)="unlockVault()">Einrichten oder entsperren</button>
+                <p class="text-sm">
+                    Auf diesem Gerät ist die Verschlüsselung noch nicht bereit. Richte sie einmal ein, oder gib deinen
+                    Wiederherstellungscode ein, wenn du sie schon auf einem anderen Gerät eingerichtet hast.
+                </p>
+                <button class="self-start btn-primary" (click)="unlockVault()">Einrichten oder entsperren</button>
             }
 
             @if (cryptoMessage()) {
@@ -72,165 +278,38 @@
             @if (cryptoError()) {
                 <p class="error-box" role="alert">{{ cryptoError() }}</p>
             }
-        </section>
+        </app-option-card>
 
-        <!-- Passkeys -->
-        <section class="rounded-lg bg-surface text-fg shadow p-4 flex flex-col gap-3">
-            <h2 class="font-semibold text-lg">Passkeys</h2>
-            <p class="text-sm">Mit einem Passkey meldest du dich ohne E-Mail und Passwort an: mit Fingerabdruck, Face ID oder dem Code deines Geräts. Ist unten ein zweiter Schritt eingeschaltet, folgt danach noch der Code.</p>
+        <!-- Darstellung -->
+        <app-option-card heading="Darstellung" summary="Hell oder dunkel"
+                         [open]="isOpen('display')" (openChange)="setOpen('display', $event)">
+            <span summaryExtra class="md:hidden">, Navigation im Querformat</span>
+            <svg icon class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
 
-            @if (passkeySupported()) {
-                <button class="self-start px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white disabled:opacity-60" [disabled]="busy()" (click)="addPasskey()">Passkey für dieses Gerät einrichten</button>
-            } @else {
-                <p class="text-sm">Dieses Gerät oder dieser Browser unterstützt keine Passkeys. Prüfe, ob auf dem Gerät eine Bildschirmsperre eingerichtet ist.</p>
-            }
-
-            @if (passkeyMessage()) {
-                <p class="text-sm">{{ passkeyMessage() }}</p>
-            }
-            @if (passkeyError()) {
-                <p class="error-box" role="alert">{{ passkeyError() }}</p>
-            }
-
-            @if (passkeyList().length) {
-                <ul class="flex flex-col gap-2 text-sm">
-                    @for (p of passkeyList(); track p.id) {
-                        <li class="flex flex-wrap items-center justify-between gap-2 rounded bg-raised p-2">
-                            <span>
-                                <b>{{ p.friendly_name ?? 'Gerät' }}</b>
-                                <span class="block text-xs">eingerichtet {{ formatDate(p.created_at) }} · zuletzt benutzt {{ formatDate(p.last_used_at) }}</span>
-                            </span>
-                            <button class="text-sm underline disabled:opacity-60" [disabled]="busy()" (click)="removePasskey(p)">Entfernen</button>
-                        </li>
+            <div class="flex flex-col gap-2">
+                <h3 class="font-semibold">Hell oder dunkel</h3>
+                <p class="text-sm">„Wie Gerät“ übernimmt die Einstellung deines Handys oder Computers.</p>
+                <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="Hell oder dunkel">
+                    @for (t of themes; track t.mode) {
+                        <button class="px-4 py-2 rounded-lg shadow" role="radio" [attr.aria-checked]="theme.mode() === t.mode"
+                                [class]="theme.mode() === t.mode ? 'bg-indigo-600 text-white' : 'bg-raised text-fg'"
+                                (click)="theme.set(t.mode)">{{ t.label }}</button>
                     }
-                </ul>
-            }
-        </section>
+                </div>
+            </div>
 
-        <!-- Zweiter Schritt -->
-        <section class="rounded-lg bg-surface text-fg shadow p-4 flex flex-col gap-3">
-            <h2 class="font-semibold text-lg">Zusätzliche Sicherheit (2FA)</h2>
-            <p class="text-sm">Freiwillig: Nach dem Passwort oder dem Passkey fragt die Anmeldung zusätzlich nach einem Code. Auch der Server gibt deine Daten erst nach dem Code heraus.</p>
-            <p class="text-xs text-muted">Grenzen: Beim Code per E-Mail genügt der Zugang zu deinem Postfach (etwa über «Passwort vergessen»), die Authenticator-App schützt auch dann. Was ihr im Haushalt teilt, sehen alle Mitglieder mit ihrer eigenen Anmeldung, es ist also nur so gut geschützt wie die Anmeldung jedes Mitglieds.</p>
-
-            @if (mailConfirming()) {
-                <form class="flex flex-wrap items-center gap-2" (ngSubmit)="confirmMailCode()">
-                    <input class="w-36 p-2 rounded bg-raised text-center tracking-[0.3em]" name="mailCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" [(ngModel)]="mailCode" placeholder="Code" aria-label="Code aus der E-Mail" />
-                    <button class="btn-primary" type="submit" [disabled]="busy()">Bestätigen</button>
-                    <button class="px-4 py-2 rounded-lg shadow bg-raised hover:bg-sunken disabled:opacity-60" type="button" [disabled]="busy()" (click)="setMailCode(true)">Neuen Code schicken</button>
-                    <button class="text-sm underline" type="button" (click)="cancelMailCode()">Abbrechen</button>
-                </form>
-            } @else if (totpSetup(); as setup) {
-                <p class="text-sm">Scanne den QR-Code mit deiner Authenticator-App (z. B. Google Authenticator, Microsoft Authenticator oder 1Password) und gib dann den Code aus der App ein.</p>
-                <img class="w-44 h-44 bg-raised rounded" [src]="setup.qrCode" alt="QR-Code für die Authenticator-App" />
-                <p class="text-xs break-all">Oder diesen Schlüssel von Hand eingeben: <span class="font-mono select-all">{{ setup.secret }}</span></p>
-                <form class="flex flex-wrap items-center gap-2" (ngSubmit)="confirmTotp()">
-                    <input class="w-32 p-2 rounded bg-raised text-center tracking-[0.3em]" name="totpCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" [(ngModel)]="totpCode" placeholder="Code" aria-label="Code aus der App" />
-                    <button class="btn-primary" type="submit" [disabled]="busy()">Bestätigen</button>
-                    <button class="px-4 py-2 rounded-lg shadow bg-raised hover:bg-sunken disabled:opacity-60" type="button" [disabled]="busy()" (click)="pasteTotp()">Kopierten Code einfügen</button>
-                    <button class="text-sm underline" type="button" (click)="cancelTotp()">Abbrechen</button>
-                </form>
-            } @else {
-                @switch (secondFactor()) {
-                    @case ('none') {
-                        <p class="text-sm font-semibold">Ausgeschaltet.</p>
-                        <div class="flex flex-wrap gap-2">
-                            <button class="btn-primary" [disabled]="busy()" (click)="setMailCode(true)">Code per E-Mail einschalten</button>
-                            <button class="btn-primary" [disabled]="busy()" (click)="startTotp()">Authenticator-App einrichten</button>
-                        </div>
+            <!-- Handy quer: Seite der Navigation (only phones have the floating bar) -->
+            <div class="md:hidden flex flex-col gap-2 border-t border-line-soft pt-4">
+                <h3 class="font-semibold">Navigation im Querformat</h3>
+                <p class="text-sm">Hältst du das Handy quer, steht die Leiste mit Kalender, Finanzen und Einkauf am Rand. Wähle die Seite, an der dein Daumen ist.</p>
+                <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="Navigation im Querformat">
+                    @for (s of navSides; track s.side) {
+                        <button class="px-4 py-2 rounded-lg shadow" role="radio" [attr.aria-checked]="navSide.side() === s.side"
+                                [class]="navSide.side() === s.side ? 'bg-indigo-600 text-white' : 'bg-raised text-fg'"
+                                (click)="navSide.set(s.side)">{{ s.label }}</button>
                     }
-                    @case ('mail') {
-                        <p class="text-sm font-semibold">Eingeschaltet: Code per E-Mail.</p>
-                        <div class="flex flex-wrap gap-2">
-                            <button class="px-4 py-2 rounded-lg shadow bg-raised hover:bg-sunken disabled:opacity-60" [disabled]="busy()" (click)="setMailCode(false)">Ausschalten</button>
-                            <button class="btn-primary" [disabled]="busy()" (click)="startTotp()">Stattdessen Authenticator-App</button>
-                        </div>
-                    }
-                    @case ('totp') {
-                        <p class="text-sm font-semibold">Eingeschaltet: Authenticator-App.</p>
-                        @if (totpDisabling()) {
-                            <form class="flex flex-wrap items-center gap-2" (ngSubmit)="disableTotp()">
-                                <input class="w-32 p-2 rounded bg-raised text-center tracking-[0.3em]" name="totpOff" inputmode="numeric" autocomplete="one-time-code" maxlength="6" [(ngModel)]="totpCode" placeholder="Code" aria-label="Code aus der App" />
-                                <button class="btn-primary" type="submit" [disabled]="busy()">Mit Code ausschalten</button>
-                                <button class="px-4 py-2 rounded-lg shadow bg-raised hover:bg-sunken disabled:opacity-60" type="button" [disabled]="busy()" (click)="pasteTotp()">Kopierten Code einfügen</button>
-                                <button class="text-sm underline" type="button" (click)="cancelTotp()">Abbrechen</button>
-                            </form>
-                        } @else {
-                            <button class="self-start px-4 py-2 rounded-lg shadow bg-raised hover:bg-sunken disabled:opacity-60" [disabled]="busy()" (click)="totpCode = ''; totpDisabling.set(true)">Ausschalten</button>
-                        }
-                    }
-                }
-                <p class="text-xs">Code per SMS kommt später.</p>
-            }
-
-            @if (mfaMessage()) {
-                <p class="text-sm">{{ mfaMessage() }}</p>
-            }
-            @if (mfaError()) {
-                <p class="error-box" role="alert">{{ mfaError() }}</p>
-            }
-        </section>
-
-        <!-- Passwort -->
-        <section class="rounded-lg bg-surface text-fg shadow p-4 flex flex-col gap-3">
-            <h2 class="font-semibold text-lg">Passwort ändern</h2>
-            @if (passwordHint()) {
-                <p class="text-sm font-semibold">Du hast dich mit einem E-Mail-Code angemeldet. Lege hier ein neues Passwort fest.</p>
-            }
-            <p class="text-sm">{{ passwordRule }}</p>
-            <form class="flex flex-col gap-2 max-w-sm" (ngSubmit)="changePassword()">
-                <input type="hidden" name="username" autocomplete="username" [value]="email" />
-                <input class="p-2 rounded bg-raised" name="newPassword" type="password" autocomplete="new-password" [(ngModel)]="newPassword" placeholder="Neues Passwort" aria-label="Neues Passwort" />
-                <input class="p-2 rounded bg-raised" name="repeatPassword" type="password" autocomplete="new-password" [(ngModel)]="repeatPassword" placeholder="Neues Passwort wiederholen" aria-label="Neues Passwort wiederholen" />
-                @if (passwordNeedsCode()) {
-                    <input class="p-2 rounded bg-raised tracking-[0.3em]" name="passwordNonce" inputmode="numeric" autocomplete="one-time-code" [(ngModel)]="passwordNonce" placeholder="Code aus der E-Mail" aria-label="Code aus der E-Mail" />
-                }
-                <button class="self-start px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white disabled:opacity-60" type="submit" [disabled]="busy()">Passwort speichern</button>
-            </form>
-            @if (passwordMessage()) {
-                <p class="text-sm">{{ passwordMessage() }}</p>
-            }
-            @if (passwordError()) {
-                <p class="error-box" role="alert">{{ passwordError() }}</p>
-            }
-        </section>
-
-        <!-- Konto -->
-        <section class="rounded-lg bg-surface text-fg shadow p-4 flex flex-col gap-3">
-            <h2 class="font-semibold text-lg">Konto</h2>
-            <p class="text-sm">Angemeldet als <b>{{ email }}</b></p>
-            <form class="flex flex-wrap items-end gap-2" (ngSubmit)="saveName()">
-                <label class="flex flex-col gap-1 text-sm grow max-w-sm">
-                    Dein Name, so sehen ihn die Mitglieder deiner Haushalte
-                    <input class="p-2 rounded bg-raised text-base" name="displayName" autocomplete="name" [(ngModel)]="displayName" />
-                </label>
-                <button class="px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white disabled:opacity-60" type="submit" [disabled]="busy()">Name speichern</button>
-            </form>
-            @if (!deleting()) {
-                <button class="self-start px-3 py-1.5 rounded-lg text-danger hover:bg-danger-soft text-sm disabled:opacity-60" [disabled]="busy()" (click)="deleting.set(true)">Konto löschen …</button>
-            } @else {
-                <form class="flex flex-col gap-2 rounded-lg bg-danger-softer p-3 text-sm" (ngSubmit)="deleteAccount()">
-                    <p>
-                        Dein Konto und alles Private (Termine, Finanzpläne, Einkaufslisten) werden endgültig gelöscht.
-                        Was du in einem Haushalt teilst, bleibt für die anderen Mitglieder erhalten. Das lässt sich nicht rückgängig machen.
-                    </p>
-                    <label class="flex flex-col gap-1">
-                        Zum Bestätigen LÖSCHEN eingeben
-                        <input class="p-2 rounded bg-raised text-base max-w-xs" name="deleteConfirm" autocomplete="off" [(ngModel)]="deleteConfirm" />
-                    </label>
-                    <div class="flex flex-wrap gap-2">
-                        <button class="btn-ghost" type="button" [disabled]="busy()" (click)="cancelDelete()">Abbrechen</button>
-                        <button class="px-4 py-2 rounded-lg shadow bg-red-600 hover:bg-red-500 text-white disabled:opacity-60" type="submit"
-                                [disabled]="busy() || deleteConfirm.trim().toUpperCase() !== 'LÖSCHEN'">Konto endgültig löschen</button>
-                    </div>
-                </form>
-            }
-            @if (accountMessage()) {
-                <p class="text-sm" role="status">{{ accountMessage() }}</p>
-            }
-            @if (accountError()) {
-                <p class="error-box" role="alert">{{ accountError() }}</p>
-            }
-        </section>
+                </div>
+            </div>
+        </app-option-card>
     </div>
 </div>
