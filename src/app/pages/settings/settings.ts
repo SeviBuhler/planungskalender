@@ -4,6 +4,8 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { PasskeyListItem } from '@supabase/supabase-js';
 import { PageHeader } from '../../components/page-header/page-header';
 import { RecoveryCode } from '../../components/recovery-code/recovery-code';
+import { OptionCard } from '../../components/option-card/option-card';
+import { readSetting, writeSetting } from '../../services/local-setting';
 import { ConfirmService } from '../../components/confirm/confirm';
 import { Passkeys } from '../../features/auth/passkeys';
 import { PASSWORD_RULE_TEXT, passwordRuleError } from '../../features/auth/password-rule';
@@ -26,11 +28,15 @@ interface TotpSetup {
   secret: string;
 }
 
+// The areas of the options page; which ones are open is remembered on this device
+export type OptionArea = 'account' | 'security' | 'encryption' | 'display';
+const OPEN_KEY = 'fortwo.optionsOpen';
+
 // Options: encryption (recovery code, titles in feed / reminders), passkeys, second step (mail code / authenticator app), password, light / dark mode,
 // side of the phone bar in landscape
 @Component({
   selector: 'app-settings',
-  imports: [PageHeader, FormsModule, RecoveryCode],
+  imports: [PageHeader, FormsModule, RecoveryCode, OptionCard],
   templateUrl: './settings.html',
 })
 export class Settings implements OnInit {
@@ -88,6 +94,8 @@ export class Settings implements OnInit {
 
   readonly busy = signal(false);
 
+  readonly openAreas = signal<ReadonlySet<OptionArea>>(readOpenAreas());
+
   constructor(
     private supabase: Supabase,
     private passkeys: Passkeys,
@@ -101,6 +109,19 @@ export class Settings implements OnInit {
   ) {
     // Coming from "forgot password" on the login page
     this.passwordHint.set(route.snapshot.queryParamMap.has('password'));
+    if (this.passwordHint()) this.setOpen('security', true);
+  }
+
+  isOpen(area: OptionArea): boolean {
+    return this.openAreas().has(area);
+  }
+
+  setOpen(area: OptionArea, open: boolean) {
+    const areas = new Set(this.openAreas());
+    if (open) areas.add(area);
+    else areas.delete(area);
+    this.openAreas.set(areas);
+    writeSetting(OPEN_KEY, areas.size ? [...areas].join(',') : null);
   }
 
   async ngOnInit() {
@@ -181,15 +202,15 @@ export class Settings implements OnInit {
 
   async setFeedTitles(on: boolean) {
     if (on && !(await this.confirm.ask(
-      'Titel im Abo und in Erinnerungen zeigen? Dafür liegt der Kalender-Schlüssel auf dem Server, deine Termintitel und die gemeinsamen Termine deiner Haushalte sind dann dort lesbar.',
+      'Echte Termintitel im Handy-Kalender und in Erinnerungen zeigen? Dafür bekommt der Server den Schlüssel zu deinen Terminen. Er könnte dann deine Termine und die gemeinsamen Termine deiner Haushalte lesen.',
       'Einschalten'
     ))) return;
     await this.run(this.cryptoError, async () => {
       this.cryptoMessage.set('');
       await this.vault.setFeedTitles(on);
       this.cryptoMessage.set(on
-        ? 'Abo und Erinnerungen zeigen jetzt die Titel deiner Termine.'
-        : 'Abo und Erinnerungen zeigen nur noch „Termin“. Der Schlüssel ist vom Server gelöscht.');
+        ? 'Handy-Kalender und Erinnerungen zeigen jetzt die echten Titel deiner Termine.'
+        : 'Handy-Kalender und Erinnerungen zeigen wieder nur „Termin“. Der Schlüssel ist vom Server gelöscht.');
     });
   }
 
@@ -205,7 +226,7 @@ export class Settings implements OnInit {
     await this.run(this.cryptoError, async () => {
       await this.vault.changeRecoveryCode(code);
       this.newRecoveryCode.set(null);
-      this.cryptoMessage.set('Der neue Wiederherstellungscode gilt ab sofort, der alte nicht mehr.');
+      this.cryptoMessage.set('Gespeichert. Ab sofort gilt nur noch der neue Wiederherstellungscode.');
     });
   }
 
@@ -219,7 +240,7 @@ export class Settings implements OnInit {
       } catch (error) {
         throw new Error(`Der Passkey konnte nicht eingerichtet werden (${errorMessage(error)}).`);
       }
-      this.passkeyMessage.set('Der Passkey ist eingerichtet. Ab jetzt kannst du dich damit anmelden.');
+      this.passkeyMessage.set('Fertig. Ab jetzt kannst du dich auf diesem Gerät mit dem Passkey anmelden.');
       await this.loadPasskeys();
     });
   }
@@ -409,6 +430,12 @@ export class Settings implements OnInit {
   private run(errorTarget: WritableSignal<string>, action: () => Promise<void>) {
     return runBusy(this.busy, action, errorTarget);
   }
+}
+
+function readOpenAreas(): Set<OptionArea> {
+  const known: OptionArea[] = ['account', 'security', 'encryption', 'display'];
+  const stored = (readSetting(OPEN_KEY) ?? '').split(',');
+  return new Set(known.filter((area) => stored.includes(area)));
 }
 
 function passwordError(code: string | undefined, message: string): string {

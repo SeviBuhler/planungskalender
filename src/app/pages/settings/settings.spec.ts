@@ -288,3 +288,46 @@ describe('Settings second step', () => {
     expect(component.secondFactor()).toBe('mail');
   });
 });
+
+describe('Settings areas', () => {
+  async function create(query: Record<string, string> = {}) {
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [Settings],
+      providers: [
+        provideRouter([]),
+        { provide: Supabase, useValue: new FakeSupabase() },
+        { provide: Passkeys, useValue: {} },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(query) } } },
+      ],
+    }).compileComponents();
+    return TestBed.createComponent(Settings).componentInstance;
+  }
+
+  beforeEach(() => localStorage.removeItem('fortwo.optionsOpen'));
+
+  it('starts with all areas closed and remembers the opened ones on this device', async () => {
+    const first = await create();
+    expect(first.isOpen('account')).toBe(false);
+    first.setOpen('encryption', true);
+    first.setOpen('display', true);
+    first.setOpen('display', false);
+    expect(localStorage.getItem('fortwo.optionsOpen')).toBe('encryption');
+    const again = await create();
+    expect(again.isOpen('encryption')).toBe(true);
+    expect(again.isOpen('display')).toBe(false);
+    again.setOpen('encryption', false);
+    expect(localStorage.getItem('fortwo.optionsOpen')).toBeNull();
+  });
+
+  it('ignores unknown stored areas', async () => {
+    localStorage.setItem('fortwo.optionsOpen', 'gibtsnicht,account');
+    const component = await create();
+    expect([...component.openAreas()]).toEqual(['account']);
+  });
+
+  it('opens Anmeldung und Sicherheit when coming from "Passwort vergessen"', async () => {
+    const component = await create({ password: '1' });
+    expect(component.isOpen('security')).toBe(true);
+  });
+});
