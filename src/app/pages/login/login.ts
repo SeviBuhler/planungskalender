@@ -8,7 +8,7 @@ import { errorMessage } from '../../services/error-message';
 import { runBusy } from '../../services/busy';
 import { readSetting, writeSetting } from '../../services/local-setting';
 import { AuthErrorLike, authErrorText, codeCheckText, isWrongLogin } from '../../features/auth/auth-error';
-import { safeReturnUrl } from '../../features/auth/return-url';
+import { DEFAULT_PAGE, safeReturnUrl } from '../../features/auth/return-url';
 
 type Step = 'credentials' | 'code' | 'totp' | 'offer-passkey';
 
@@ -42,9 +42,12 @@ export class Login implements OnInit {
 
   // The page the auth guard sent the user away from
   private readonly target: string;
+  // Kept on the way to the sign-up and back, e.g. for an invitation link
+  readonly returnQuery: { returnUrl?: string };
 
   constructor(public supabase: Supabase, private router: Router, private passkeys: Passkeys, route: ActivatedRoute) {
     this.target = safeReturnUrl(route.snapshot.queryParamMap.get('returnUrl'));
+    this.returnQuery = this.target === DEFAULT_PAGE ? {} : { returnUrl: this.target };
   }
 
   async ngOnInit() {

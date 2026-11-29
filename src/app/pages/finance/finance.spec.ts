@@ -238,13 +238,14 @@ describe('Finance', () => {
       expect(component.saveState()).toBe('saved');
     });
 
-    it('asks when someone else saved meanwhile and keeps mine on request', async () => {
+    it('asks when someone else saved meanwhile and keeps mine unless the new version is chosen', async () => {
       await openShared();
-      const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+      const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(false);
       store.saveAsOther('p0', { ...BUDGET, incomes: [{ name: 'Lohn', amount: 9999 }] });
       component.setItem('incomes', 0, 'amount', '3100');
       await vi.advanceTimersByTimeAsync(1000);
       expect(ask.mock.calls[0][0]).toContain('inzwischen geändert');
+      expect(ask.mock.calls[0].slice(1)).toEqual(['Neue Version laden', 'Meine behalten']);
       expect(store.saves.at(-1)?.force).toBe(true);
       expect(store.rows.get('p0/2026-10')?.incomes[0].amount).toBe(3100);
       expect(component.saveState()).toBe('saved');
@@ -256,9 +257,9 @@ describe('Finance', () => {
       expect(store.rows.get('p0/2026-10')?.incomes[0].amount).toBe(3200);
     });
 
-    it('loads the other version when I do not keep mine', async () => {
+    it('loads the other version when I choose it', async () => {
       await openShared();
-      vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(false);
+      vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
       store.saveAsOther('p0', { ...BUDGET, incomes: [{ name: 'Lohn', amount: 9999 }] });
       component.setItem('incomes', 0, 'amount', '3100');
       await vi.advanceTimersByTimeAsync(1000);
@@ -269,6 +270,29 @@ describe('Finance', () => {
       component.setItem('incomes', 0, 'amount', '5000');
       await vi.advanceTimersByTimeAsync(1000);
       expect(store.rows.get('p0/2026-10')?.incomes[0].amount).toBe(5000);
+    });
+
+    it('saves what was typed while the next month loads into the old month, not the new one', async () => {
+      await openShared();
+      let release!: () => void;
+      const slow = new Promise<void>((resolve) => (release = resolve));
+      const save = store.save.bind(store);
+      vi.spyOn(store, 'save').mockImplementationOnce(async (...args) => {
+        await slow;
+        return save(...args);
+      });
+      component.setItem('incomes', 0, 'amount', '3100');
+      const switching = component.goToNextMonth(); // waits for the slow save
+      await vi.advanceTimersByTimeAsync(0);
+      component.setItem('incomes', 0, 'amount', '3333'); // still October on screen
+      release();
+      await switching;
+      await vi.advanceTimersByTimeAsync(1000);
+
+      expect(store.rows.get('p0/2026-10')?.incomes[0].amount).toBe(3333);
+      expect(component.budget().month).toBe('2026-11');
+      expect(store.rows.has('p0/2026-11')).toBe(false); // carried over only, not saved
+      expect(component.budget().incomes[0].amount).toBe(3333); // carried from the saved October
     });
 
     it('saves at once when the app goes to the background', async () => {

@@ -71,7 +71,7 @@ export class Households {
     if (!this.errorText()) this.inviteCode = '';
   }
 
-  async toggleModule(household: Household, module: HouseholdModule) {
+  async toggleModule(household: Household, module: HouseholdModule, box?: HTMLInputElement) {
     const on = household.modules.includes(module);
     // Switching off hides the shared content for every member, so ask first
     if (on && household.memberCount > 1) {
@@ -81,7 +81,7 @@ export class Households {
         'Ausschalten'
       );
       if (!ok) {
-        await this.reload(); // puts the checkbox back
+        if (box) box.checked = true; // the data did not change, so Angular would leave the box unticked
         return;
       }
     }

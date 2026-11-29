@@ -158,6 +158,14 @@ describe('Login', () => {
     expect(goTo).toHaveBeenCalledWith('/shopping?list=2');
   });
 
+  it('passes the page asked for on to the sign-up', async () => {
+    await create({ returnUrl: '/households?code=ABCD1234' });
+    expect(component.returnQuery).toEqual({ returnUrl: '/households?code=ABCD1234' });
+    TestBed.resetTestingModule();
+    await create();
+    expect(component.returnQuery).toEqual({});
+  });
+
   it('ignores a return address outside the app', async () => {
     await create({ returnUrl: '//evil.example/x' });
     await component.handleLogin();

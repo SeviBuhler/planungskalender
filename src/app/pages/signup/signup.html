@@ -9,7 +9,7 @@
             <input class="m-3 p-4 w-full max-w-xs rounded-lg shadow-2xl text-center text-indigo-800 dark:text-indigo-950 bg-gray-100 dark:bg-gray-200" name="displayName" autocomplete="nickname" [(ngModel)]="displayName" placeholder="Name" />
             <button class="m-3 p-4 w-full max-w-xs rounded-lg shadow-2xl bg-indigo-600 dark:bg-indigo-700 hover:bg-fuchsia-500 text-white dark:text-sky-100 disabled:opacity-60" type="submit" [disabled]="busy()">Registrieren</button>
         </form>
-        <a class="m-3 text-sm underline text-ink dark:text-sky-100" routerLink="/login">Ich habe schon ein Konto</a>
+        <a class="m-3 text-sm underline text-ink dark:text-sky-100" routerLink="/login" [queryParams]="returnQuery">Ich habe schon ein Konto</a>
     } @else {
         <p class="m-3 w-full max-w-xs text-center text-ink dark:text-sky-100">Wir haben dir einen Code an {{ email }} geschickt. Damit bestätigst du deine E-Mail-Adresse.</p>
         <form class="contents" (ngSubmit)="verifyCode()">

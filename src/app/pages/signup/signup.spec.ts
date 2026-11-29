@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 
 import { Signup } from './signup';
 import { Supabase } from '../../services/supabase';
@@ -90,7 +90,7 @@ describe('Signup', () => {
     await component.verifyCode();
     expect(supabase.calls).toContain('verify:signup:12345678');
     expect(supabase.profileUpdates).toEqual([{ display_name: 'Dana' }]);
-    expect(navigate).toHaveBeenCalledWith(['/login']);
+    expect(navigate).toHaveBeenCalledWith(['/login'], { queryParams: {} });
   });
 
   it('stays on the code step when the code is wrong', async () => {
@@ -114,6 +114,26 @@ describe('Signup', () => {
     expect(component.step()).toBe('form');
     expect(supabase.calls.some((c) => c.startsWith('verify:'))).toBe(false);
     expect(supabase.profileUpdates).toEqual([{ display_name: 'Kim' }]);
-    expect(navigate).toHaveBeenCalledWith(['/login']);
+    expect(navigate).toHaveBeenCalledWith(['/login'], { queryParams: {} });
+  });
+
+  it('keeps the page asked for on the way back to the login', async () => {
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [Signup],
+      providers: [
+        provideRouter([]),
+        { provide: Supabase, useValue: supabase },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({ returnUrl: '/households?code=ABCD1234' }) } } },
+      ],
+    }).compileComponents();
+    navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const signup = TestBed.createComponent(Signup).componentInstance;
+    expect(signup.returnQuery).toEqual({ returnUrl: '/households?code=ABCD1234' });
+    supabase.signUpSession = { user: {} };
+    signup.email = 'neu@example.ch';
+    signup.password = strongSample;
+    await signup.handleSignup();
+    expect(navigate).toHaveBeenCalledWith(['/login'], { queryParams: { returnUrl: '/households?code=ABCD1234' } });
   });
 });

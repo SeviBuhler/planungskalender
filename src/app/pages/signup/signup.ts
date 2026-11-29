@@ -1,6 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { Supabase } from '../../services/supabase'
-import { Router, RouterLink } from '@angular/router'
+import { ActivatedRoute, Router, RouterLink } from '@angular/router'
+import { DEFAULT_PAGE, safeReturnUrl } from '../../features/auth/return-url';
 import { FormsModule } from '@angular/forms';
 import { authErrorText, codeCheckText } from '../../features/auth/auth-error';
 import { PASSWORD_RULE_TEXT, passwordRuleError } from '../../features/auth/password-rule';
@@ -25,7 +26,13 @@ export class Signup {
   readonly busy = signal(false);
   readonly errorText = signal('');
 
-  constructor(public supabase: Supabase, private router: Router) {}
+  // Where the login goes afterwards, e.g. the invitation link that brought the user here
+  readonly returnQuery: { returnUrl?: string };
+
+  constructor(public supabase: Supabase, private router: Router, route: ActivatedRoute) {
+    const target = safeReturnUrl(route.snapshot.queryParamMap.get('returnUrl'));
+    this.returnQuery = target === DEFAULT_PAGE ? {} : { returnUrl: target };
+  }
 
   async handleSignup() {
     const ruleError = passwordRuleError(this.password);
@@ -82,7 +89,7 @@ export class Signup {
       await this.supabase.client.from('profiles').update({ display_name: this.displayName.trim() }).eq('id', userId);
     }
     // The login page offers the passkey and then opens the app
-    this.router.navigate(['/login']);
+    this.router.navigate(['/login'], { queryParams: this.returnQuery });
   }
 
   private run(action: () => Promise<void>) {

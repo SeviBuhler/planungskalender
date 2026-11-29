@@ -21,7 +21,7 @@
                 <div class="flex flex-wrap gap-4 text-sm">
                     @for (m of modules; track m.id) {
                         <label class="flex items-center gap-2">
-                            <input type="checkbox" [checked]="h.modules.includes(m.id)" [disabled]="busy()" (change)="toggleModule(h, m.id)" />
+                            <input type="checkbox" [checked]="h.modules.includes(m.id)" [disabled]="busy()" (change)="toggleModule(h, m.id, $any($event.target))" />
                             {{ m.label }}
                         </label>
                     }

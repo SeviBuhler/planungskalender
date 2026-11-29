@@ -129,10 +129,16 @@ export class Settings implements OnInit {
     await runBusy(this.busy, async () => {
       const userId = await this.supabase.userId();
       if (!userId) throw new Error('Nicht angemeldet');
-      const { error } = await this.supabase.client.from('profiles').update({ display_name: name }).eq('id', userId);
+      // The login data hold the name the members see when there is no profile row
+      const meta = await this.supabase.client.auth.updateUser({ data: { display_name: name } });
+      if (meta.error) throw meta.error;
+      const { data, error } = await this.supabase.client.from('profiles').update({ display_name: name }).eq('id', userId).select('id');
       if (error) throw error;
-      // Also in the login data, which the name falls back to
-      await this.supabase.client.auth.updateUser({ data: { display_name: name } });
+      if (!data?.length) {
+        // Nothing changed: fine without a profile row, an error if the row is there but stays as it was
+        const { data: row } = await this.supabase.client.from('profiles').select('display_name').eq('id', userId).maybeSingle();
+        if (row) throw new Error('Der Name konnte nicht gespeichert werden.');
+      }
       this.displayName = name;
       this.accountMessage.set('Name gespeichert.');
     }, this.accountError);

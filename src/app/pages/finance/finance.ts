@@ -245,6 +245,7 @@ export class Finance implements OnDestroy {
       if (!plan || !(await this.confirm.ask(`Plan „${plan.name}“ mit allen Monaten löschen?`, 'Löschen'))) return;
       clearTimeout(this.saveTimer);
       this.saveTimer = undefined;
+      await this.saving; // a save still on its way would otherwise land after the delete
       try {
         await this.store.deletePlan(plan.id);
         await this.reloadLists();
@@ -277,6 +278,12 @@ export class Finance implements OnDestroy {
     try {
       const { budget, carry, version } = await this.findBudget(plan.id, month);
       if (token !== this.loadToken) return; // a newer month or plan was opened meanwhile
+      // Typed in the old month while this one loaded: save that first, it may change the carry-over
+      if (this.saveTimer !== undefined) {
+        await this.flushSave();
+        if (token === this.loadToken) await this.loadMonth(month);
+        return;
+      }
       this.budget.set(budget);
       this.version = version;
       this.computedCarry.set(carry);
@@ -315,15 +322,18 @@ export class Finance implements OnDestroy {
       clearTimeout(this.saveTimer);
       this.saveTimer = undefined;
       const plan = this.plan();
-      if (plan) this.saving = this.saving.then(() => this.save(plan.id));
+      // The month as it is now: a month opened meanwhile must not be saved in its place
+      const budget = this.budget();
+      if (plan) this.saving = this.saving.then(() => this.save(plan.id, budget));
     }
     return this.saving;
   }
 
-  private async save(planId: string, force = false): Promise<void> {
-    const budget = this.budget();
+  private async save(planId: string, budget: MonthBudget, force = false): Promise<void> {
     try {
-      this.version = await this.store.save(planId, budget, this.version, force);
+      const version = await this.store.save(planId, budget, this.version, force);
+      // The version belongs to the open month; it only changes while that month is open
+      if (this.plan()?.id === planId && this.budget().month === budget.month) this.version = version;
       this.saveState.set('saved');
     } catch (error) {
       if (error instanceof BudgetConflict && !force) return this.resolveConflict(planId, budget);
@@ -332,14 +342,17 @@ export class Finance implements OnDestroy {
     }
   }
 
-  // Someone else saved this month meanwhile (household plan): keep one of the two versions
+  // Someone else saved this month meanwhile (household plan): keep one of the two versions.
+  // Closing the question keeps mine, so nothing typed is lost by accident.
   private async resolveConflict(planId: string, budget: MonthBudget): Promise<void> {
-    const keepMine = await this.confirm.ask(
-      `Jemand anderes hat ${this.monthLabel()} inzwischen geändert. Deine Änderungen behalten und die andere Version überschreiben? Sonst lädt ForTwo die neue Version.`,
+    const loadTheirs = await this.confirm.ask(
+      `Jemand anderes hat ${this.monthLabel()} inzwischen geändert. Die neue Version laden (deine letzten Änderungen gehen verloren) oder deine behalten und die andere überschreiben?`,
+      'Neue Version laden',
       'Meine behalten'
     );
-    if (keepMine) return this.save(planId, true);
-    if (this.budget().month !== budget.month || this.plan()?.id !== planId) return;
+    const stillOpen = this.plan()?.id === planId && this.budget().month === budget.month;
+    if (!loadTheirs) return this.save(planId, stillOpen ? this.budget() : budget, true);
+    if (!stillOpen) return;
     clearTimeout(this.saveTimer);
     this.saveTimer = undefined;
     await this.loadMonth(budget.month); // not openMonth: it waits for the saves, and this is one of them

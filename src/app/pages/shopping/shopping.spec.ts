@@ -224,6 +224,22 @@ describe('Shopping', () => {
     expect(store.items.find((i) => i.id === brot.id)).toEqual(brot);
   });
 
+  it('drops the undo when another list is opened', async () => {
+    store.lists = [
+      { id: 'l1', name: 'Eins', ownerId: ME, householdId: null },
+      { id: 'l2', name: 'Zwei', ownerId: ME, householdId: null },
+    ];
+    await create();
+    await component.selectList('l1');
+    await add('Milch');
+    await component.removeItem(component.items()[0]);
+    expect(component.removedItem()).not.toBeNull();
+    await component.selectList('l2');
+    expect(component.removedItem()).toBeNull();
+    await component.undoRemove();
+    expect(store.restored).toEqual([]);
+  });
+
   it('keeps the item and offers no undo when deleting fails', async () => {
     await create();
     component.listName = 'Wocheneinkauf';

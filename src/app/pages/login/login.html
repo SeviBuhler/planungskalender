@@ -15,7 +15,7 @@
                 <button class="m-3 p-4 w-full max-w-xs rounded-lg shadow-2xl bg-indigo-600 dark:bg-indigo-700 hover:bg-fuchsia-500 text-white dark:text-sky-100 disabled:opacity-60" type="submit" [disabled]="busy()">Anmelden</button>
             </form>
             <button class="m-1 text-sm underline text-ink dark:text-sky-100 disabled:opacity-60" [disabled]="busy()" (click)="handleForgotPassword()">Passwort vergessen?</button>
-            <a class="m-3 p-4 w-full text-center max-w-xs rounded-lg shadow-2xl bg-indigo-600 dark:bg-indigo-700 hover:bg-fuchsia-500 text-white dark:text-sky-100" routerLink="/signup">Noch kein Konto? Registrieren</a>
+            <a class="m-3 p-4 w-full text-center max-w-xs rounded-lg shadow-2xl bg-indigo-600 dark:bg-indigo-700 hover:bg-fuchsia-500 text-white dark:text-sky-100" routerLink="/signup" [queryParams]="returnQuery">Noch kein Konto? Registrieren</a>
         }
         @case ('code') {
             <p class="m-3 w-full max-w-xs text-center text-ink dark:text-sky-100">

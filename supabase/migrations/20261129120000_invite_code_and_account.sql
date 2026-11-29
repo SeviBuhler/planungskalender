@@ -51,3 +51,29 @@ $$;
 
 revoke execute on function public.delete_own_account() from public, anon;
 grant execute on function public.delete_own_account() to authenticated;
+
+-- 3. Wer einen Haushalt-Schlüssel angelegt hat, darf ihn beim Löschen des Kontos nicht für alle
+--    mitnehmen: Bisher löschte "on delete cascade" den Bereich und alle Schlüssel der anderen
+--    Mitglieder, ihre gemeinsamen Termine wären unlesbar geworden. Jetzt bleibt der Bereich,
+--    nur der Verweis auf die Person wird leer. Persönliche Bereiche werden mit dem Konto gelöscht.
+alter table public.encryption_scopes drop constraint if exists encryption_scopes_created_by_fkey;
+alter table public.encryption_scopes
+    add constraint encryption_scopes_created_by_fkey
+    foreign key (created_by) references auth.users (id) on delete set null;
+
+create or replace function public.drop_personal_scopes_on_user_delete()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+    delete from public.encryption_scopes where created_by = old.id and household_id is null;
+    return old;
+end;
+$$;
+
+drop trigger if exists drop_personal_scopes_on_user_delete on auth.users;
+create trigger drop_personal_scopes_on_user_delete
+    before delete on auth.users
+    for each row execute function public.drop_personal_scopes_on_user_delete();

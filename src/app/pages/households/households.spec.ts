@@ -140,6 +140,13 @@ describe('Households', () => {
     expect(ask.mock.calls[0][0]).toContain('Kalender für „Wir zwei“ ausschalten?');
     expect(store.households[0].modules).toEqual(['finance', 'calendar']);
 
+    // The checkbox the user unticked is ticked again
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = false;
+    await component.toggleModule(component.households()[0], 'calendar', box);
+    expect(box.checked).toBe(true);
+
     ask.mockResolvedValue(true);
     await component.toggleModule(component.households()[0], 'calendar');
     expect(store.households[0].modules).toEqual(['finance']);

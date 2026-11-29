@@ -44,4 +44,15 @@ describe('ConfirmDialog', () => {
     expect(handled.defaultPrevented).toBe(true);
     expect(await answer).toBe(false);
   });
+
+  it('shows the given cancel label', async () => {
+    const fixture = TestBed.createComponent(ConfirmDialog);
+    const service = TestBed.inject(ConfirmService);
+    const answer = service.ask('Welche Version?', 'Neue laden', 'Meine behalten');
+    fixture.detectChanges();
+    const buttons = (fixture.nativeElement as HTMLElement).querySelectorAll('button');
+    expect([...buttons].map((b) => b.textContent?.trim())).toEqual(['Meine behalten', 'Neue laden']);
+    buttons[0].click();
+    expect(await answer).toBe(false);
+  });
 });

@@ -10,6 +10,9 @@ class FakeSupabase {
   calls: string[] = [];
   profileName: string | null = 'Sevi';
   profileError: { message: string } | null = null;
+  profileRow = true; // the profile row exists
+  profileWritable = true;
+  metaError: { message: string } | null = null;
   deleteError: { message: string } | null = null;
 
   async userId() { return 'u1'; }
@@ -19,7 +22,7 @@ class FakeSupabase {
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
       updateUser: async (args: { data: { display_name: string } }) => {
         this.calls.push(`meta:${args.data.display_name}`);
-        return { error: null };
+        return { error: this.metaError };
       },
       signOut: async (args: { scope: string }) => {
         this.calls.push(`signOut:${args.scope}`);
@@ -27,12 +30,15 @@ class FakeSupabase {
       },
     },
     from: (table: string) => ({
-      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { display_name: this.profileName }, error: null }) }) }),
+      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: this.profileRow ? { display_name: this.profileName } : null, error: null }) }) }),
       update: (changes: { display_name: string }) => ({
-        eq: async (_column: string, id: string) => {
-          this.calls.push(`${table}:${id}:${changes.display_name}`);
-          return { error: this.profileError };
-        },
+        eq: (_column: string, id: string) => ({
+          select: async () => {
+            this.calls.push(`${table}:${id}:${changes.display_name}`);
+            const changed = this.profileRow && this.profileWritable;
+            return { data: changed ? [{ id }] : [], error: this.profileError };
+          },
+        }),
       }),
     }),
     rpc: async (name: string) => {
@@ -65,7 +71,7 @@ describe('Settings account', () => {
   it('saves the name in the profile and the login data', async () => {
     component.displayName = '  Severin ';
     await component.saveName();
-    expect(supabase.calls).toEqual(['profiles:u1:Severin', 'meta:Severin']);
+    expect(supabase.calls).toEqual(['meta:Severin', 'profiles:u1:Severin']);
     expect(component.displayName).toBe('Severin');
     expect(component.accountMessage()).toBe('Name gespeichert.');
   });
@@ -81,6 +87,27 @@ describe('Settings account', () => {
     await component.saveName();
     expect(component.accountError()).toContain('permission denied');
     expect(component.accountMessage()).toBe('');
+  });
+
+  it('is fine without a profile row, but says so when the row stays unchanged', async () => {
+    supabase.profileRow = false;
+    component.displayName = 'Severin';
+    await component.saveName();
+    expect(component.accountMessage()).toBe('Name gespeichert.');
+
+    supabase.profileRow = true;
+    supabase.profileWritable = false;
+    await component.saveName();
+    expect(component.accountError()).toBe('Der Name konnte nicht gespeichert werden.');
+    expect(component.accountMessage()).toBe('');
+  });
+
+  it('reports when the login data cannot be changed', async () => {
+    supabase.metaError = { message: 'offline' };
+    component.displayName = 'Severin';
+    await component.saveName();
+    expect(component.accountError()).toBe('offline');
+    expect(supabase.calls).toEqual(['meta:Severin']);
   });
 
   it('deletes the account only after typing LÖSCHEN, then logs out here', async () => {

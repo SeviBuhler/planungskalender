@@ -218,6 +218,7 @@ export class Shopping implements OnDestroy {
   async selectList(id: string) {
     const list = this.lists().find((l) => l.id === id);
     if (!list) return;
+    this.clearToasts(); // "Rückgängig" belongs to the list it was shown for
     this.list.set(list);
     this.panel.set('none');
     this.editingId.set(null);
@@ -331,6 +332,7 @@ export class Shopping implements OnDestroy {
         await this.reloadLists();
         this.list.set(null);
         this.items.set([]);
+        this.clearToasts();
         const next = this.lists()[0];
         if (next) {
           await this.selectList(next.id);
@@ -585,6 +587,12 @@ export class Shopping implements OnDestroy {
       clearTimeout(this.undoTimer);
       this.undoTimer = setTimeout(() => this.removedItem.update((i) => (i === item ? null : i)), UNDO_MS);
     }
+  }
+
+  private clearToasts() {
+    clearTimeout(this.undoTimer);
+    this.lastDeal.set(null);
+    this.removedItem.set(null);
   }
 
   async undoRemove() {
