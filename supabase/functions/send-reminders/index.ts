@@ -6,6 +6,15 @@
 //   send        verschickt die fälligen Erinnerungen (ruft der Cron-Job jede Minute auf)
 // "Verify JWT" muss aus sein, weil der Cron-Job kein Login mitschickt. Ein fremder Aufruf von
 // "send" kann nur Erinnerungen verschicken, die ohnehin gerade fällig sind.
+// Wer das ganz sperren will: Secret CRON_SECRET (beliebiger langer Text) setzen und den Cron-Job
+// mit demselben Text im Header neu planen (im SQL Editor, <geheim> ersetzen):
+//   select cron.schedule('send-reminders', '* * * * *', $job$
+//     select net.http_post(
+//       url := 'https://<projekt>.supabase.co/functions/v1/send-reminders',
+//       headers := '{"Content-Type": "application/json", "x-cron-secret": "<geheim>"}'::jsonb,
+//       body := '{"action": "send"}'::jsonb)
+//   $job$);
+// Ohne CRON_SECRET bleibt alles wie bisher.
 //
 // Web Push (RFC 8291 Verschlüsselung, RFC 8292 VAPID) ist hier mit Web Crypto umgesetzt, ohne
 // npm-Bibliothek: npm:web-push startete in Supabase nicht (504).
@@ -21,6 +30,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 const TIME_ZONE = Deno.env.get('FEED_TIMEZONE') ?? 'Europe/Zurich';
 const PUBLIC_KEY = Deno.env.get('VAPID_PUBLIC_KEY') ?? '';
 const PRIVATE_KEY = Deno.env.get('VAPID_PRIVATE_KEY') ?? '';
+const CRON_SECRET = Deno.env.get('CRON_SECRET') ?? '';
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
   auth: { persistSession: false },
@@ -280,6 +290,7 @@ Deno.serve(async (req) => {
     case 'public-key':
       return PUBLIC_KEY ? reply(200, { publicKey: PUBLIC_KEY }) : reply(500, { error: 'VAPID_PUBLIC_KEY fehlt' });
     case 'send':
+      if (CRON_SECRET && req.headers.get('x-cron-secret') !== CRON_SECRET) return reply(401, { error: 'Nicht erlaubt' });
       return await send();
     default:
       return reply(400, { error: 'Unbekannte Aktion' });
