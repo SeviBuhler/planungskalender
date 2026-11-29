@@ -3,6 +3,7 @@ import { MonthBudget, resolveCarry } from '../../features/finance/allocate';
 import { BudgetStore, FinancePlan } from '../../features/finance/budget-store';
 import { SummaryPeriod, monthName, periodLabel, periodRange, summarize } from '../../features/finance/summary';
 import { shiftMonth } from '../../features/finance/month';
+import { errorMessage } from '../../services/error-message';
 import { ExportInfo, download, fileName, summaryPdf, summaryXlsx } from '../../features/finance/summary-export';
 
 type LoadState = 'loading' | 'ready' | 'error';
@@ -249,7 +250,7 @@ export class FinanceSummary {
       this.state.set('ready');
     } catch (error) {
       if (token !== this.loadToken) return;
-      this.errorText.set(error instanceof Error ? error.message : String((error as { message?: string })?.message ?? error));
+      this.errorText.set(errorMessage(error));
       this.state.set('error');
     }
   }
@@ -270,7 +271,7 @@ export class FinanceSummary {
     try {
       download(await summaryPdf(summary, this.info()), fileName(summary, this.info(), 'pdf'));
     } catch (error) {
-      this.exportError.set(`PDF konnte nicht erstellt werden: ${error instanceof Error ? error.message : error}`);
+      this.exportError.set(`PDF konnte nicht erstellt werden: ${errorMessage(error)}`);
     } finally {
       this.exporting.set(false);
     }

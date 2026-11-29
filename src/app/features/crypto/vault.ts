@@ -366,8 +366,7 @@ export class Vault {
   }
 
   private async currentUser(): Promise<string> {
-    const { data } = await this.supabase.client.auth.getSession();
-    const userId = data.session?.user.id;
+    const userId = await this.supabase.userId();
     if (!userId) throw new Error('Nicht angemeldet');
     if (this.userId && this.userId !== userId) await this.forget(false);
     return userId;
