@@ -151,6 +151,22 @@ export class ShoppingStore {
     if (error) throw error;
   }
 
+  // "Rückgängig" after deleting: the same row again, with its id, place in the list and check mark
+  async restoreItem(item: ShoppingItem): Promise<void> {
+    const { error } = await this.supabase.client.from('shopping_items').insert({
+      id: item.id,
+      list_id: item.listId,
+      name: item.name,
+      quantity: item.quantity,
+      checked: item.checked,
+      created_at: item.createdAt,
+      checked_at: item.checkedAt,
+      product_code: item.productCode,
+      image_url: item.imageUrl,
+    });
+    if (error) throw error;
+  }
+
   async deleteItem(id: string): Promise<void> {
     const { error } = await this.supabase.client.from('shopping_items').delete().eq('id', id);
     if (error) throw error;

@@ -1,6 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Household, HouseholdModule, HouseholdStore, MODULES } from '../../features/households/household-store';
+import { ActivatedRoute } from '@angular/router';
+import { Household, HouseholdMember, HouseholdModule, HouseholdStore, MODULES } from '../../features/households/household-store';
 import { ConfirmService } from '../../components/confirm/confirm';
 import { PageHeader } from '../../components/page-header/page-header';
 import { errorMessage } from '../../services/error-message';
@@ -17,12 +18,17 @@ export class Households {
   readonly loading = signal(true);
   readonly errorText = signal('');
   readonly busy = signal(false);
+  readonly members = signal(new Map<string, HouseholdMember[]>());
+  // Household whose code was just copied or shared, for the short "Kopiert" note
+  readonly copiedId = signal<string | null>(null);
 
   newName = '';
   newModules = new Set<HouseholdModule>(['finance', 'calendar', 'shopping']);
   inviteCode = '';
 
-  constructor(private store: HouseholdStore, private confirm: ConfirmService) {
+  constructor(private store: HouseholdStore, private confirm: ConfirmService, route: ActivatedRoute) {
+    // An invitation link fills in the code: /households?code=ABCD1234
+    this.inviteCode = route.snapshot.queryParamMap.get('code')?.trim().toUpperCase() ?? '';
     this.reload();
   }
 
@@ -37,6 +43,8 @@ export class Households {
   async reload() {
     try {
       this.households.set(await this.store.list());
+      // The names are a nice extra: without them the page still works
+      this.members.set(await this.store.memberNames().catch(() => new Map()));
     } catch (error) {
       this.errorText.set(errorMessage(error));
     } finally {
@@ -64,10 +72,51 @@ export class Households {
   }
 
   async toggleModule(household: Household, module: HouseholdModule) {
-    const modules = household.modules.includes(module)
-      ? household.modules.filter((m) => m !== module)
-      : [...household.modules, module];
+    const on = household.modules.includes(module);
+    // Switching off hides the shared content for every member, so ask first
+    if (on && household.memberCount > 1) {
+      const label = MODULES.find((m) => m.id === module)?.label ?? module;
+      const ok = await this.confirm.ask(
+        `${label} für „${household.name}“ ausschalten? Die gemeinsamen Einträge sind dann für alle Mitglieder ausgeblendet, bis jemand das Modul wieder einschaltet.`,
+        'Ausschalten'
+      );
+      if (!ok) {
+        await this.reload(); // puts the checkbox back
+        return;
+      }
+    }
+    const modules = on ? household.modules.filter((m) => m !== module) : [...household.modules, module];
     await this.run(() => this.store.update(household.id, { modules }));
+  }
+
+  // Shares an invitation with the phone's share sheet, otherwise copies it
+  async shareCode(household: Household) {
+    const link = `${location.origin}/households?code=${household.inviteCode}`;
+    const text = `Komm in meinen Haushalt „${household.name}“ bei ForTwo: Einladungscode ${household.inviteCode}`;
+    this.errorText.set('');
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: 'ForTwo', text, url: link });
+        return;
+      } catch (error) {
+        if ((error as Error).name === 'AbortError') return; // closed the share sheet
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(`${text}\n${link}`);
+      this.copiedId.set(household.id);
+      setTimeout(() => this.copiedId.set(null), 2000);
+    } catch {
+      this.errorText.set(`Kopieren ging nicht. Der Code lautet ${household.inviteCode}.`);
+    }
+  }
+
+  async renewCode(household: Household) {
+    const ok = await this.confirm.ask(
+      `Neuen Einladungscode für „${household.name}“ erzeugen? Der bisherige Code ${household.inviteCode} funktioniert danach nicht mehr. Wer schon Mitglied ist, bleibt es.`,
+      'Neuer Code'
+    );
+    if (ok) await this.run(() => this.store.renewInviteCode(household.id));
   }
 
   async rename(household: Household, name: string) {

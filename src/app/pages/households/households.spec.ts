@@ -1,13 +1,24 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 
 import { Households } from './households';
-import { Household, HouseholdModule, HouseholdStore } from '../../features/households/household-store';
+import { Household, HouseholdMember, HouseholdModule, HouseholdStore } from '../../features/households/household-store';
 import { ConfirmService } from '../../components/confirm/confirm';
 
 class FakeHouseholdStore {
   households: Household[] = [];
   left: string[] = [];
+  names = new Map<string, HouseholdMember[]>();
+  namesFail = false;
+
+  async memberNames() {
+    if (this.namesFail) throw new Error('rpc missing');
+    return this.names;
+  }
+  async renewInviteCode(id: string) {
+    this.households = this.households.map((h) => (h.id === id ? { ...h, inviteCode: 'NEU12345' } : h));
+    return 'NEU12345';
+  }
 
   async list() { return structuredClone(this.households); }
   async create(name: string, modules: HouseholdModule[]) {
@@ -35,16 +46,39 @@ describe('Households', () => {
   let fixture: ComponentFixture<Households>;
   let component: Households;
 
-  beforeEach(async () => {
-    store = new FakeHouseholdStore();
+  async function create(query: Record<string, string> = {}) {
     await TestBed.configureTestingModule({
       imports: [Households],
-      providers: [provideRouter([]), { provide: HouseholdStore, useValue: store }],
+      providers: [
+        provideRouter([]),
+        { provide: HouseholdStore, useValue: store },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(query) } } },
+      ],
     }).compileComponents();
     fixture = TestBed.createComponent(Households);
     component = fixture.componentInstance;
     await fixture.whenStable();
+  }
+
+  beforeEach(async () => {
+    store = new FakeHouseholdStore();
+    await create();
   });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    delete (navigator as { clipboard?: unknown }).clipboard;
+    delete (navigator as { share?: unknown }).share;
+  });
+
+  async function twoPeople() {
+    await store.create('Wir zwei', ['finance', 'calendar']);
+    store.households[0].memberCount = 2;
+    store.names = new Map([['h1', [{ id: 'me', name: 'Sevi' }, { id: 'u2', name: 'Dana' }]]]);
+    await component.reload();
+    fixture.detectChanges();
+    return store.households[0];
+  }
 
   it('creates a household with the chosen modules', async () => {
     component.newName = 'Wir zwei';
@@ -78,6 +112,84 @@ describe('Households', () => {
     await component.join();
     expect(component.errorText()).toBe('');
     expect(component.households().map((h) => h.memberCount)).toEqual([7]);
+  });
+
+  it('shows the members by name', async () => {
+    await twoPeople();
+    const items = [...fixture.nativeElement.querySelectorAll('[aria-label=Mitglieder] li')].map((li: Element) => li.textContent?.trim());
+    expect(items).toEqual(['Sevi', 'Dana']);
+  });
+
+  it('still shows the households when the names cannot be loaded', async () => {
+    store.namesFail = true;
+    await twoPeople();
+    expect(component.households().length).toBe(1);
+    expect(component.errorText()).toBe('');
+  });
+
+  it('fills in the code from an invitation link', async () => {
+    TestBed.resetTestingModule();
+    await create({ code: ' abcd1234 ' });
+    expect(component.inviteCode).toBe('ABCD1234');
+  });
+
+  it('asks before switching a shared module off and keeps it on for "no"', async () => {
+    await twoPeople();
+    const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(false);
+    await component.toggleModule(component.households()[0], 'calendar');
+    expect(ask.mock.calls[0][0]).toContain('Kalender für „Wir zwei“ ausschalten?');
+    expect(store.households[0].modules).toEqual(['finance', 'calendar']);
+
+    ask.mockResolvedValue(true);
+    await component.toggleModule(component.households()[0], 'calendar');
+    expect(store.households[0].modules).toEqual(['finance']);
+    // Switching on needs no question
+    ask.mockClear();
+    await component.toggleModule(component.households()[0], 'calendar');
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it('shares the invitation with the share sheet', async () => {
+    await twoPeople();
+    const share = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'share', { value: share, configurable: true });
+    await component.shareCode(component.households()[0]);
+    expect(share.mock.calls[0][0].text).toContain('CODE1234');
+    expect(share.mock.calls[0][0].url).toMatch(/\/households\?code=CODE1234$/);
+  });
+
+  it('copies the invitation when there is no share sheet, or names the code if that fails', async () => {
+    await twoPeople();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    await component.shareCode(component.households()[0]);
+    expect(writeText.mock.calls[0][0]).toContain('CODE1234');
+    expect(component.copiedId()).toBe('h1');
+
+    writeText.mockRejectedValue(new Error('denied'));
+    await component.shareCode(component.households()[0]);
+    expect(component.errorText()).toBe('Kopieren ging nicht. Der Code lautet CODE1234.');
+  });
+
+  it('does nothing when the share sheet is closed', async () => {
+    await twoPeople();
+    const abort = Object.assign(new Error('closed'), { name: 'AbortError' });
+    Object.defineProperty(navigator, 'share', { value: vi.fn().mockRejectedValue(abort), configurable: true });
+    const writeText = vi.fn();
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    await component.shareCode(component.households()[0]);
+    expect(writeText).not.toHaveBeenCalled();
+    expect(component.errorText()).toBe('');
+  });
+
+  it('renews the invite code after confirming', async () => {
+    await twoPeople();
+    const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(false);
+    await component.renewCode(component.households()[0]);
+    expect(component.households()[0].inviteCode).toBe('CODE1234');
+    ask.mockResolvedValue(true);
+    await component.renewCode(component.households()[0]);
+    expect(component.households()[0].inviteCode).toBe('NEU12345');
   });
 
   it('switches modules on and off', async () => {

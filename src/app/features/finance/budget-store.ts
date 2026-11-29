@@ -3,6 +3,14 @@ import { Supabase } from '../../services/supabase';
 import { MonthBudget, normalizeBudget } from './allocate';
 
 // A plan without household is private: only its owner can see it
+// Someone else saved the month since it was loaded
+export class BudgetConflict extends Error {
+  constructor() {
+    super('Der Monat wurde inzwischen von jemand anderem geändert.');
+    this.name = 'BudgetConflict';
+  }
+}
+
 export interface FinancePlan {
   id: string;
   name: string;
@@ -104,10 +112,35 @@ export class BudgetStore {
     return this.loadRange(planId, '0000-01', to);
   }
 
-  async save(planId: string, budget: MonthBudget): Promise<void> {
-    const { error } = await this.supabase.client
+  // Like loadUntil, plus the version of the month `to` itself (null: not saved yet), for save()
+  async loadForEditing(planId: string, to: string): Promise<{ budgets: MonthBudget[]; version: string | null }> {
+    const { data, error } = await this.supabase.client
       .from('month_budgets')
-      .upsert({ plan_id: planId, month: budget.month, data: budget }, { onConflict: 'plan_id,month' });
+      .select('month, data, updated_at')
+      .eq('plan_id', planId)
+      .lte('month', to)
+      .order('month');
     if (error) throw error;
+    const rows = data as { month: string; data: MonthBudget; updated_at: string }[];
+    return { budgets: rows.map((row) => normalizeBudget(row.data)), version: rows.find((row) => row.month === to)?.updated_at ?? null };
+  }
+
+  // Saves a month only if nobody else saved it since `version` was loaded (null: it did not exist yet).
+  // `force` overwrites whatever is there. Returns the new version.
+  async save(planId: string, budget: MonthBudget, version: string | null, force = false): Promise<string> {
+    const db = this.supabase.client.from('month_budgets');
+    const row = { plan_id: planId, month: budget.month, data: budget };
+    const request = force
+      ? db.upsert(row, { onConflict: 'plan_id,month' })
+      : version === null
+        ? db.insert(row)
+        : db.update({ data: budget }).eq('plan_id', planId).eq('month', budget.month).eq('updated_at', version);
+    const { data, error } = await request.select('updated_at');
+    // Created by someone else meanwhile
+    if (error?.code === '23505') throw new BudgetConflict();
+    if (error) throw error;
+    const saved = (data as { updated_at: string }[] | null)?.[0];
+    if (!saved) throw new BudgetConflict(); // changed by someone else meanwhile
+    return saved.updated_at;
   }
 }

@@ -91,6 +91,13 @@ export class HouseholdStore {
     if (error) throw error;
   }
 
+  // A new invite code; the old one stops working
+  async renewInviteCode(id: string): Promise<string> {
+    const { data, error } = await this.supabase.client.rpc('renew_invite_code', { target: id });
+    if (error) throw error;
+    return data as string;
+  }
+
   async leave(id: string): Promise<void> {
     const { error } = await this.supabase.client.rpc('leave_household', { target: id });
     if (error) throw error;

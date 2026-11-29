@@ -26,7 +26,7 @@ const RELOAD_DELAY_MS = 150;
 // Search the product table once typing pauses, not on every key
 const SEARCH_DELAY_MS = 250;
 const OWN_SUGGESTIONS = 4;
-// How long "… ist auf der Liste · Rückgängig" stays after adding a deal
+// How long "… ist auf der Liste · Rückgängig" (or "… gelöscht") stays
 const UNDO_MS = 4000;
 
 // A deal put on the list: a new row (before = null) or one more of a row already there
@@ -128,6 +128,8 @@ export class Shopping implements OnDestroy {
   // The deal just added, which "Rückgängig" takes off the list again
   readonly undoItem = computed(() => this.lastDeal()?.item ?? null);
   private readonly lastDeal = signal<DealAdd | null>(null);
+  // The item just deleted with ×, which "Rückgängig" puts back
+  readonly removedItem = signal<ShoppingItem | null>(null);
   private undoTimer: ReturnType<typeof setTimeout> | undefined;
   // Phones: both tabs keep the page still and scroll only the items or the deals
   readonly fillsScreen = computed(() => this.state() === 'ready' && this.panel() === 'none');
@@ -438,6 +440,7 @@ export class Shopping implements OnDestroy {
     const flight = flyToCart(pick.image, this.host.nativeElement.querySelector('[data-cart]'));
     const add = await this.addDeal(pick.name);
     if (!add) return;
+    this.removedItem.set(null);
     this.lastDeal.set(add);
     clearTimeout(this.undoTimer);
     this.undoTimer = setTimeout(() => this.lastDeal.update((d) => (d === add ? null : d)), UNDO_MS);
@@ -483,7 +486,10 @@ export class Shopping implements OnDestroy {
         return at < 0 ? ids : [...ids.slice(0, at), ...ids.slice(at + 1)];
       });
     }
-    if (!add.before) return this.removeItem(add.item);
+    if (!add.before) {
+      await this.deleteItem(add.item);
+      return;
+    }
     const quantity = add.before.quantity;
     this.patchItem(add.item.id, { quantity });
     try {
@@ -571,13 +577,39 @@ export class Shopping implements OnDestroy {
     }
   }
 
+  // The × on an item: gone at once, with "Rückgängig" for a few seconds
   async removeItem(item: ShoppingItem) {
+    if (await this.deleteItem(item)) {
+      this.lastDeal.set(null);
+      this.removedItem.set(item);
+      clearTimeout(this.undoTimer);
+      this.undoTimer = setTimeout(() => this.removedItem.update((i) => (i === item ? null : i)), UNDO_MS);
+    }
+  }
+
+  async undoRemove() {
+    const item = this.removedItem();
+    if (!item) return;
+    clearTimeout(this.undoTimer);
+    this.removedItem.set(null);
+    this.items.update((items) => [...items.filter((i) => i.id !== item.id), item].sort((a, b) => a.createdAt.localeCompare(b.createdAt)));
+    try {
+      await this.store.restoreItem(item);
+    } catch (error) {
+      this.items.update((items) => items.filter((i) => i.id !== item.id));
+      this.errorText.set(errorMessage(error));
+    }
+  }
+
+  private async deleteItem(item: ShoppingItem): Promise<boolean> {
     this.items.update((items) => items.filter((i) => i.id !== item.id));
     try {
       await this.store.deleteItem(item.id);
+      return true;
     } catch (error) {
       this.items.update((items) => [...items, item]);
       this.errorText.set(errorMessage(error));
+      return false;
     }
   }
 

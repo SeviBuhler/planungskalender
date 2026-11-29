@@ -46,7 +46,7 @@ const BUTTON = 'px-3 py-2 rounded-lg shadow bg-indigo-600 dark:bg-indigo-700 hov
       @case ('error') { <p class="p-3 rounded bg-red-200 text-red-900">Zusammenfassung konnte nicht geladen werden: {{ errorText() }}</p> }
       @case ('ready') {
         @if (summary().months.length === 0) {
-          <p [class]="card">Für {{ label() }} sind noch keine Monate gespeichert.</p>
+          <p [class]="card">Für {{ label() }} gibt es noch keine Daten.</p>
         } @else {
           @let s = summary();
           @if (s.uncoveredMonths.length) {
@@ -66,7 +66,11 @@ const BUTTON = 'px-3 py-2 rounded-lg shadow bg-indigo-600 dark:bg-indigo-700 hov
                 <dt>Restschulden</dt><dd class="text-right">{{ chf(s.remainingDebt) }}</dd>
               </dl>
               @if (s.period.kind === 'year') {
-                <p class="mt-3 text-xs">{{ s.months.length }} von 12 Monaten gespeichert. Monate ohne gespeicherte Daten zählen nicht mit.</p>
+                <p class="mt-3 text-xs">{{ savedCount(s.months) }} von 12 Monaten gespeichert.
+                  @if (savedCount(s.months) < s.months.length) { Kursive Monate sind wie in der Monatsansicht vom Vormonat übertragen. }
+                  Künftige Monate ohne Daten zählen nicht mit.</p>
+              } @else if (s.months[0]?.carried) {
+                <p class="mt-3 text-xs italic">Dieser Monat ist nicht gespeichert, er ist vom Vormonat übertragen.</p>
               }
             </section>
 
@@ -89,7 +93,8 @@ const BUTTON = 'px-3 py-2 rounded-lg shadow bg-indigo-600 dark:bg-indigo-700 hov
                         @for (m of s.months; track m.month; let odd = $odd) {
                           @let row = odd ? 'bg-gray-50' : 'bg-white';
                           <tr>
-                            <td [class]="row + ' ' + firstCell + ' capitalize'" [class.text-red-700]="!m.plannedCovered" [title]="m.plannedCovered ? '' : 'Ausgaben nicht gedeckt'">{{ monthName(m.month) }}@if (!m.plannedCovered) { !}</td>
+                            <td [class]="row + ' ' + firstCell + ' capitalize'" [class.text-red-700]="!m.plannedCovered" [class.italic]="m.carried"
+                                [title]="(m.carried ? 'Übertragen, nicht gespeichert. ' : '') + (m.plannedCovered ? '' : 'Ausgaben nicht gedeckt')">{{ monthName(m.month) }}@if (!m.plannedCovered) { !}</td>
                             <td [class]="row + ' ' + numCell" [class.text-red-700]="m.startBalance < 0">{{ chf(m.startBalance) }}</td>
                             <td [class]="row + ' ' + numCell" [class.text-red-700]="m.income < 0">{{ chf(m.income) }}</td>
                             <td [class]="row + ' ' + numCell" [class.text-red-700]="m.plannedTotal < 0">{{ chf(m.plannedTotal) }}</td>
@@ -205,6 +210,10 @@ export class FinanceSummary {
 
   progress(paid: number, start: number): number {
     return start > 0 ? Math.min(100, (paid / start) * 100) : 100;
+  }
+
+  savedCount(months: { carried: boolean }[]): number {
+    return months.filter((m) => !m.carried).length;
   }
 
   monthList(months: string[]): string {

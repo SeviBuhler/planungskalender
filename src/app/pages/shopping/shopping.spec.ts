@@ -56,7 +56,16 @@ class FakeShoppingStore {
     const product = changes.name !== undefined ? { productCode: null, imageUrl: null } : {};
     this.items = this.items.map((i) => (i.id === id ? { ...i, ...changes, ...product } : i));
   }
-  async deleteItem(id: string) { this.items = this.items.filter((i) => i.id !== id); }
+  failDelete = false;
+  async deleteItem(id: string) {
+    if (this.failDelete) throw new Error('offline');
+    this.items = this.items.filter((i) => i.id !== id);
+  }
+  restored: string[] = [];
+  async restoreItem(item: ShoppingItem) {
+    this.restored.push(item.id);
+    this.items.push({ ...item });
+  }
   async deleteChecked(listId: string) { this.items = this.items.filter((i) => i.listId !== listId || !i.checked); }
   async recentNames() { return ['Milch']; }
   subscribe(listId: string, onChange: () => void) {
@@ -190,6 +199,41 @@ describe('Shopping', () => {
     expect(component.lists().map((l) => l.id)).toEqual(['l-wg']);
     expect(component.listOptions()[0].label).toBe('WG · WG');
     expect(component.isOwner()).toBe(false);
+  });
+
+  it('deletes an item with × and puts it back with "Rückgängig"', async () => {
+    await create();
+    component.listName = 'Wocheneinkauf';
+    await component.createList();
+    await add('Milch');
+    await add('Brot');
+    await add('Käse');
+    const brot = component.items().find((i) => i.name === 'Brot')!;
+
+    await component.removeItem(brot);
+    expect(component.items().map((i) => i.name)).toEqual(['Milch', 'Käse']);
+    expect(store.items.some((i) => i.id === brot.id)).toBe(false);
+    expect(component.removedItem()?.id).toBe(brot.id);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role=status]')?.textContent).toContain('Brot');
+
+    await component.undoRemove();
+    expect(component.removedItem()).toBeNull();
+    expect(store.restored).toEqual([brot.id]);
+    expect(component.items().map((i) => i.name)).toEqual(['Milch', 'Brot', 'Käse']);
+    expect(store.items.find((i) => i.id === brot.id)).toEqual(brot);
+  });
+
+  it('keeps the item and offers no undo when deleting fails', async () => {
+    await create();
+    component.listName = 'Wocheneinkauf';
+    await component.createList();
+    await add('Milch');
+    store.failDelete = true;
+    await component.removeItem(component.items()[0]);
+    expect(component.items().map((i) => i.name)).toEqual(['Milch']);
+    expect(component.removedItem()).toBeNull();
+    expect(component.errorText()).toBe('offline');
   });
 
   it('adds, checks and edits items', async () => {

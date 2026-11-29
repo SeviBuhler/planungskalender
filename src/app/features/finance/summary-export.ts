@@ -70,7 +70,7 @@ function infoRows(summary: Summary, info: ExportInfo): Cell[][] {
     ['Plan', info.planName],
     ['Sichtbar für', info.visibility],
     ['Zeitraum', periodLabel(summary.period)],
-    ['Monate mit Daten', summary.months.map((m) => monthName(m.month)).join(', ') || 'keine'],
+    ['Monate', summary.months.map((m) => monthName(m.month) + (m.carried ? ' (übertragen)' : '')).join(', ') || 'keine'],
     ['Erstellt', new Date().toLocaleDateString('de-CH')],
   ];
 }
