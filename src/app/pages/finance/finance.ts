@@ -2,9 +2,10 @@ import { Component, ElementRef, OnDestroy, computed, inject, signal } from '@ang
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { MonthBudget, PriorityKind, allocate, budgetFor, computedCarry, expenseTotal, resolveCarry } from '../../features/finance/allocate';
+import { MonthBudget, PlannedExpense, PriorityKind, allocate, budgetFor, computedCarry, expenseTotal, resolveCarry } from '../../features/finance/allocate';
 import { currentMonth, nextMonth, previousMonth } from '../../features/finance/month';
 import { BudgetConflict, BudgetStore, FinancePlan } from '../../features/finance/budget-store';
+import { applyChanges, monthlyChanges } from '../../features/finance/expense-changes';
 import { Household, HouseholdStore } from '../../features/households/household-store';
 import { ConfirmService } from '../../components/confirm/confirm';
 import { Select, SelectOption } from '../../components/select/select';
@@ -102,6 +103,15 @@ export class Finance implements OnDestroy {
     const [year, m] = this.budget().month.split('-').map(Number);
     return new Date(year, m - 1, 1).toLocaleDateString('de-CH', { month: 'long', year: 'numeric' });
   });
+
+  // Monthly expenses as the month was opened, and where each current one came from (-1: added),
+  // to offer the changes for the saved months after it
+  private readonly openedExpenses = signal<PlannedExpense[]>([]);
+  private readonly expenseOrigins = signal<number[]>([]);
+  readonly laterMonths = signal<string[]>([]);
+  readonly expenseChanges = computed(() => monthlyChanges(this.openedExpenses(), this.expenseOrigins(), this.budget().expenses));
+  readonly followingNote = signal('');
+  readonly followingError = signal('');
 
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
   // Saves run one after the other, each with the version the one before returned
@@ -278,7 +288,7 @@ export class Finance implements OnDestroy {
     if (this.state() !== 'ready') this.state.set('loading');
 
     try {
-      const { budget, carry, version } = await this.findBudget(plan.id, month);
+      const [{ budget, carry, version }, later] = await Promise.all([this.findBudget(plan.id, month), this.store.monthsAfter(plan.id, month)]);
       if (token !== this.loadToken) return; // a newer month or plan was opened meanwhile
       // Typed in the old month while this one loaded: save that first, it may change the carry-over
       if (this.saveTimer !== undefined) {
@@ -287,6 +297,10 @@ export class Finance implements OnDestroy {
         return;
       }
       this.budget.set(budget);
+      this.trackExpenses(budget);
+      this.laterMonths.set(later);
+      this.followingNote.set('');
+      this.followingError.set('');
       this.version = version;
       this.computedCarry.set(carry);
       this.saveState.set('idle');
@@ -302,6 +316,50 @@ export class Finance implements OnDestroy {
     const { budgets, version } = await this.store.loadForEditing(planId, month);
     const resolved = resolveCarry(budgets);
     return { budget: budgetFor(month, resolved) ?? emptyBudget(month), carry: computedCarry(month, resolved), version };
+  }
+
+  private trackExpenses(budget: MonthBudget) {
+    this.openedExpenses.set(budget.expenses);
+    this.expenseOrigins.set(budget.expenses.map((_, i) => i));
+  }
+
+  // "Auch in den Folgemonaten": the changed monthly expenses also in the saved months after this one.
+  // Months in between that are not saved take them over anyway, they copy the month before.
+  applyToFollowing() {
+    return this.locked(async () => {
+      const plan = this.plan();
+      if (!plan) return;
+      this.followingError.set('');
+      await this.flushSave();
+      // Not if this month could not be saved; after loading someone else's version there is nothing left
+      if (this.saveState() === 'error') {
+        this.followingError.set('Dieser Monat ist noch nicht gespeichert, darum wurde nichts übernommen.');
+        return;
+      }
+      const changes = this.expenseChanges();
+      const expenses = this.budget().expenses;
+      if (changes.length === 0) return;
+      let count = 0;
+      try {
+        for (const month of this.laterMonths()) {
+          const saved = await this.store.loadVersioned(plan.id, month);
+          const updated = saved && applyChanges(saved.budget, changes);
+          if (!updated) continue;
+          await this.store.save(plan.id, updated, saved.version);
+          count++;
+        }
+      } catch (error) {
+        // Only the following months failed: this month is saved, so its save state stays
+        this.followingError.set(error instanceof BudgetConflict ? 'Ein Folgemonat wurde gerade von jemand anderem geändert. Bitte nochmals übernehmen.' : errorMessage(error));
+        return;
+      }
+      // Typed meanwhile: those changes are offered again (what was taken over no longer matches there)
+      if (this.budget().expenses === expenses) this.trackExpenses(this.budget());
+      this.followingNote.set(
+        (count === 0 ? 'Kein Folgemonat geändert.' : count === 1 ? 'In 1 Folgemonat übernommen.' : `In ${count} Folgemonate übernommen.`) +
+          ' Ausgaben, die dort einen eigenen Betrag haben, bleiben so.'
+      );
+    });
   }
 
   goToPreviousMonth() {
@@ -390,6 +448,7 @@ export class Finance implements OnDestroy {
   addExpense(oneTime: boolean) {
     const expense = oneTime ? { name: '', amountPerUnit: 0, quantity: 1, oneTime } : { name: '', amountPerUnit: 0, quantity: 1 };
     this.edit((b) => ({ ...b, expenses: [...b.expenses, expense] }));
+    this.expenseOrigins.update((origins) => [...origins, -1]);
   }
 
   // The + in the header: a new monthly expense, ready to type its name
@@ -423,6 +482,7 @@ export class Finance implements OnDestroy {
     const name = (this.budget()[list][index] as { name: string }).name.trim();
     if (!(await this.confirm.ask(name ? `„${name}“ wirklich löschen?` : 'Position wirklich löschen?', 'Löschen'))) return;
     this.edit((b) => ({ ...b, [list]: (b[list] as object[]).filter((_, i) => i !== index) }));
+    if (list === 'expenses') this.expenseOrigins.update((origins) => origins.filter((_, i) => i !== index));
   }
 
   // Debts and savings goals share one priority list that is paid top to bottom

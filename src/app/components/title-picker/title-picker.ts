@@ -29,7 +29,7 @@ export interface TitleOption {
         @for (option of options(); track option.value) {
           <button role="menuitemradio" type="button" [attr.aria-checked]="option.value === value()" (click)="choose(option.value)"
                   [class]="'flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left ' + (option.value === value()
-                    ? 'bg-brand/15 text-brand dark:text-brand-soft' : 'text-ink hover:bg-indigo-50 dark:text-sky-100 dark:hover:bg-indigo-800')">
+                    ? 'bg-brand/15 text-brand dark:text-brand-soft' : 'text-ink hover:bg-highlight dark:text-sky-100 dark:hover:bg-indigo-800')">
             <svg class="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               @if (option.shared) {
                 <circle cx="9" cy="8" r="3" /><path d="M3 20a6 6 0 0 1 12 0" /><circle cx="17" cy="9" r="2.5" /><path d="M15.5 14.5A5 5 0 0 1 21 19" />
@@ -47,7 +47,7 @@ export interface TitleOption {
         @if (newLabel(); as label) {
           <div class="my-1 h-px bg-black/5 dark:bg-white/10" role="separator"></div>
           <button role="menuitem" type="button" (click)="open.set(false); create.emit()"
-                  class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left font-semibold text-brand hover:bg-indigo-50 dark:text-brand-soft dark:hover:bg-indigo-800">
+                  class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left font-semibold text-brand hover:bg-highlight dark:text-brand-soft dark:hover:bg-indigo-800">
             <svg class="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
             {{ label }}
           </button>

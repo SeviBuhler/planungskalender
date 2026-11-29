@@ -22,6 +22,14 @@ export interface ShoppingItem {
   imageUrl: string | null;
 }
 
+// A change to an item; checkedAt keeps the time it was checked off when that is sent later
+export interface ItemChanges {
+  name?: string;
+  quantity?: string | null;
+  checked?: boolean;
+  checkedAt?: string | null;
+}
+
 // What a new item may carry besides its name: a product picked from Open Food Facts
 export interface ItemProduct {
   code: string;
@@ -135,7 +143,7 @@ export class ShoppingStore {
   }
 
   // A new name no longer matches the linked product, so its barcode and picture go
-  async updateItem(id: string, changes: { name?: string; quantity?: string | null; checked?: boolean }): Promise<void> {
+  async updateItem(id: string, changes: ItemChanges): Promise<void> {
     const row: Partial<ItemRow> = {};
     if (changes.name !== undefined) {
       row.name = changes.name;
@@ -145,7 +153,7 @@ export class ShoppingStore {
     if (changes.quantity !== undefined) row.quantity = changes.quantity;
     if (changes.checked !== undefined) {
       row.checked = changes.checked;
-      row.checked_at = changes.checked ? new Date().toISOString() : null;
+      row.checked_at = changes.checked ? (changes.checkedAt ?? new Date().toISOString()) : null;
     }
     const { error } = await this.supabase.client.from('shopping_items').update(row).eq('id', id);
     if (error) throw error;

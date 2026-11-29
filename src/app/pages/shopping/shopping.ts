@@ -3,6 +3,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ShoppingItem, ShoppingList, ShoppingStore, quantityLabel } from '../../features/shopping/shopping-store';
+import { ShoppingOffline, isNetworkError } from '../../features/shopping/shopping-offline';
 import { MIN_SEARCH_LENGTH, Product, ProductSearch } from '../../features/shopping/product-search';
 import { PriceState, StorePrices, StoreProduct, chainLabel, cheapest, formatPrice, formatUnitPrice, priceKey, unitPrice } from '../../features/shopping/store-prices';
 import { DealPick, StoreDeals } from './store-deals/store-deals';
@@ -59,7 +60,7 @@ function optional(text: string): string | null {
   selector: 'app-shopping',
   imports: [PageHeader, TitlePicker, FormsModule, NgTemplateOutlet, RouterLink, Select, StoreDeals, IconButton],
   templateUrl: './shopping.html',
-  host: { '(document:visibilitychange)': 'onVisibilityChange()' },
+  host: { '(document:visibilitychange)': 'onVisibilityChange()', '(window:online)': 'onOnline()' },
 })
 export class Shopping implements OnDestroy {
   readonly state = signal<ViewState>('loading');
@@ -93,6 +94,8 @@ export class Shopping implements OnDestroy {
   ];
 
   readonly items = signal<ShoppingItem[]>([]);
+  // The list the shown items belong to; while another list loads, nothing is kept for it
+  private readonly itemsOf = signal<string | null>(null);
   readonly openItems = computed(() => this.items().filter((i) => !i.checked));
   // Most recently checked first, like a cart that fills up
   readonly checkedItems = computed(() =>
@@ -169,9 +172,24 @@ export class Shopping implements OnDestroy {
     private confirm: ConfirmService,
     private productSearch: ProductSearch,
     readonly storePrices: StorePrices,
-    private host: ElementRef<HTMLElement>
+    private host: ElementRef<HTMLElement>,
+    readonly offline: ShoppingOffline
   ) {
     this.init();
+    // A change from the way that the server refused: say so and show the list as it is there
+    effect(() => {
+      const refused = this.offline.refused();
+      if (refused === 0) return;
+      this.offline.refused.set(0);
+      this.errorText.set(refused === 1 ? 'Eine Änderung von unterwegs konnte nicht gespeichert werden.' : `${refused} Änderungen von unterwegs konnten nicht gespeichert werden.`);
+      if (this.list()) this.scheduleReload();
+    });
+    // What is shown is kept on the device, so the list also opens without reception
+    effect(() => {
+      const list = this.list();
+      const items = this.items();
+      if (list && this.itemsOf() === list.id) this.offline.saveItems(list.id, items);
+    });
     // Focus the name as soon as a row switches to editing
     effect(() => this.editInput()?.nativeElement.focus());
     // Prices for everything still to buy, once stores are chosen
@@ -198,8 +216,10 @@ export class Shopping implements OnDestroy {
 
   private async init() {
     try {
-      const [userId] = await Promise.all([this.store.userId(), this.reloadLists()]);
+      const userId = await this.store.userId();
       this.userId.set(userId);
+      this.offline.start(userId);
+      await this.reloadLists();
       this.store.recentNames().then((names) => this.suggestions.set(names), () => undefined);
       // Without the store_preferences table (migration not run yet) the list works as before
       this.storePrices.loadChains().catch(() => undefined);
@@ -216,15 +236,26 @@ export class Shopping implements OnDestroy {
   }
 
   private async reloadLists() {
-    const [lists, households] = await Promise.all([this.store.listLists(), this.householdStore.list()]);
-    this.allLists.set(lists);
-    this.households.set(households);
+    try {
+      const [lists, households] = await Promise.all([this.store.listLists(), this.householdStore.list()]);
+      this.allLists.set(lists);
+      this.households.set(households);
+      this.offline.saveLists(lists, households);
+    } catch (error) {
+      // No reception: the lists as last seen on this device
+      const saved = isNetworkError(error) ? this.offline.savedLists() : null;
+      if (!saved) throw error;
+      this.offline.offline.set(true);
+      this.allLists.set(saved.lists);
+      this.households.set(saved.households);
+    }
   }
 
   async selectList(id: string) {
     const list = this.lists().find((l) => l.id === id);
     if (!list) return;
     this.clearToasts(); // "Rückgängig" belongs to the list it was shown for
+    if (this.list()?.id !== list.id) this.showItems(null, []);
     this.list.set(list);
     this.panel.set('none');
     this.editingId.set(null);
@@ -245,6 +276,11 @@ export class Shopping implements OnDestroy {
     if (document.visibilityState === 'visible' && this.list()) this.scheduleReload();
   }
 
+  // Reception is back: send what waited, then show what others changed meanwhile
+  onOnline() {
+    if (this.list()) this.scheduleReload();
+  }
+
   private scheduleReload() {
     clearTimeout(this.reloadTimer);
     this.reloadTimer = setTimeout(() => this.reloadItems().catch((error) => this.errorText.set(errorMessage(error))), RELOAD_DELAY_MS);
@@ -254,8 +290,26 @@ export class Shopping implements OnDestroy {
     const list = this.list();
     if (!list) return;
     const token = ++this.loadToken;
-    const items = await this.store.listItems(list.id);
-    if (token === this.loadToken) this.items.set(items); // a newer load or list replaced this one meanwhile
+    if (this.offline.pending().length > 0) await this.offline.flush();
+    // A newer load or another list replaced this one meanwhile
+    const show = (items: ShoppingItem[]) => token === this.loadToken && this.list()?.id === list.id && this.showItems(list.id, items);
+    // Still changes waiting: the list on this device is newer than the one on the server
+    const saved = this.offline.savedItems(list.id);
+    if (this.offline.pending().length > 0 && saved) return void show(saved);
+    try {
+      const items = await this.store.listItems(list.id);
+      this.offline.offline.set(false);
+      show(items);
+    } catch (error) {
+      if (!isNetworkError(error) || !saved) throw error;
+      this.offline.offline.set(true);
+      show(saved);
+    }
+  }
+
+  private showItems(listId: string | null, items: ShoppingItem[]) {
+    this.items.set(items);
+    this.itemsOf.set(listId);
   }
 
   // The + in the header: the most common action, adding an item
@@ -337,7 +391,7 @@ export class Shopping implements OnDestroy {
         this.unsubscribe = undefined;
         await this.reloadLists();
         this.list.set(null);
-        this.items.set([]);
+        this.showItems(null, []);
         this.clearToasts();
         const next = this.lists()[0];
         if (next) {
@@ -473,7 +527,7 @@ export class Shopping implements OnDestroy {
     this.errorText.set('');
     this.patchItem(before.id, { quantity });
     try {
-      await this.store.updateItem(before.id, { quantity });
+      await this.offline.run({ kind: 'update', id: before.id, changes: { quantity } });
     } catch (error) {
       this.patchItem(before.id, { quantity: before.quantity });
       this.errorText.set(errorMessage(error));
@@ -501,7 +555,7 @@ export class Shopping implements OnDestroy {
     const quantity = add.before.quantity;
     this.patchItem(add.item.id, { quantity });
     try {
-      await this.store.updateItem(add.item.id, { quantity });
+      await this.offline.run({ kind: 'update', id: add.item.id, changes: { quantity } });
     } catch (error) {
       this.patchItem(add.item.id, { quantity: add.item.quantity });
       this.errorText.set(errorMessage(error));
@@ -525,7 +579,7 @@ export class Shopping implements OnDestroy {
     this.closeSuggestions();
     this.errorText.set('');
     try {
-      const item = await this.store.addItem(list.id, name, quantity, product && { code: product.code, imageUrl: product.imageUrl });
+      const item = await this.sendNewItem(list.id, name, quantity, product);
       // The realtime echo may already have brought it in
       this.items.update((items) => (items.some((i) => i.id === item.id) ? items : [...items, item]));
       if (!this.suggestions().some((s) => s.toLowerCase() === name.toLowerCase())) {
@@ -540,13 +594,31 @@ export class Shopping implements OnDestroy {
     }
   }
 
+  // Without reception the item gets its id here and is sent later
+  private async sendNewItem(listId: string, name: string, quantity: string | null, product: Product | null): Promise<ShoppingItem> {
+    const productInfo = product && { code: product.code, imageUrl: product.imageUrl };
+    if (this.offline.pending().length === 0) {
+      try {
+        return await this.store.addItem(listId, name, quantity, productInfo);
+      } catch (error) {
+        if (!isNetworkError(error)) throw error;
+      }
+    }
+    const item: ShoppingItem = {
+      id: crypto.randomUUID(), listId, name, quantity, checked: false, createdAt: new Date().toISOString(), checkedAt: null,
+      productCode: productInfo?.code ?? null, imageUrl: productInfo?.imageUrl ?? null,
+    };
+    await this.offline.run({ kind: 'add', item });
+    return item;
+  }
+
   // Optimistic: the row moves at once and goes back if saving fails
   async toggle(item: ShoppingItem) {
     const checked = !item.checked;
     const checkedAt = checked ? new Date().toISOString() : null;
     this.patchItem(item.id, { checked, checkedAt });
     try {
-      await this.store.updateItem(item.id, { checked });
+      await this.offline.run({ kind: 'update', id: item.id, changes: { checked, checkedAt } });
     } catch (error) {
       this.patchItem(item.id, { checked: item.checked, checkedAt: item.checkedAt });
       this.errorText.set(errorMessage(error));
@@ -578,7 +650,7 @@ export class Shopping implements OnDestroy {
     const renamed = name !== item.name;
     this.patchItem(item.id, renamed ? { name, quantity, productCode: null, imageUrl: null } : { quantity });
     try {
-      await this.store.updateItem(item.id, renamed ? { name, quantity } : { quantity });
+      await this.offline.run({ kind: 'update', id: item.id, changes: renamed ? { name, quantity } : { quantity } });
     } catch (error) {
       this.patchItem(item.id, { name: item.name, quantity: item.quantity, productCode: item.productCode, imageUrl: item.imageUrl });
       this.errorText.set(errorMessage(error));
@@ -608,7 +680,7 @@ export class Shopping implements OnDestroy {
     this.removedItem.set(null);
     this.items.update((items) => [...items.filter((i) => i.id !== item.id), item].sort((a, b) => a.createdAt.localeCompare(b.createdAt)));
     try {
-      await this.store.restoreItem(item);
+      await this.offline.run({ kind: 'add', item });
     } catch (error) {
       this.items.update((items) => items.filter((i) => i.id !== item.id));
       this.errorText.set(errorMessage(error));
@@ -618,7 +690,7 @@ export class Shopping implements OnDestroy {
   private async deleteItem(item: ShoppingItem): Promise<boolean> {
     this.items.update((items) => items.filter((i) => i.id !== item.id));
     try {
-      await this.store.deleteItem(item.id);
+      await this.offline.run({ kind: 'delete', id: item.id });
       return true;
     } catch (error) {
       this.items.update((items) => [...items, item]);
@@ -635,7 +707,7 @@ export class Shopping implements OnDestroy {
     const before = this.items();
     this.items.update((items) => items.filter((i) => !i.checked));
     try {
-      await this.store.deleteChecked(list.id);
+      await this.offline.run({ kind: 'deleteChecked', listId: list.id, ids: before.filter((i) => i.checked).map((i) => i.id) });
     } catch (error) {
       this.items.set(before);
       this.errorText.set(errorMessage(error));

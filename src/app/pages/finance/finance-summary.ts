@@ -9,13 +9,13 @@ import { ExportInfo, download, fileName, summaryPdf, summaryXlsx } from '../../f
 type LoadState = 'loading' | 'ready' | 'error';
 
 // "Monate" table: grid lines on every cell, sticky header row and month column
-const GRID = 'border-b border-r border-gray-300 px-2 py-1.5 whitespace-nowrap';
-const HEAD_CELL = `${GRID} sticky top-0 bg-gray-200 font-semibold`;
+const GRID = 'border-b border-r border-line px-2 py-1.5 whitespace-nowrap';
+const HEAD_CELL = `${GRID} sticky top-0 bg-sunken font-semibold`;
 const FIRST_CELL = `${GRID} sticky left-0 z-10 text-left`;
 const NUM_CELL = `${GRID} text-right`;
-const FOOT_CELL = 'border-t-2 border-r border-gray-400 bg-gray-100 px-2 py-1.5 whitespace-nowrap';
+const FOOT_CELL = 'border-t-2 border-r border-line-strong bg-surface px-2 py-1.5 whitespace-nowrap';
 
-const CARD = 'rounded-lg bg-gray-100 dark:bg-gray-200 text-indigo-950 shadow p-4';
+const CARD = 'rounded-lg bg-surface text-fg shadow p-4';
 const BUTTON = 'px-3 py-2 rounded-lg shadow bg-indigo-600 dark:bg-indigo-700 hover:bg-fuchsia-500 text-white disabled:opacity-50';
 
 // Month or year summary of one plan, shown in the app and exportable as Excel or PDF.
@@ -25,8 +25,8 @@ const BUTTON = 'px-3 py-2 rounded-lg shadow bg-indigo-600 dark:bg-indigo-700 hov
   template: `
     <div class="flex flex-wrap items-center gap-2 mb-4">
       <div class="flex rounded-lg shadow overflow-hidden" role="group" aria-label="Zeitraum">
-        <button class="px-3 py-2" [class]="period().kind === 'month' ? 'bg-fuchsia-600 text-white' : 'bg-gray-100 text-indigo-800'" (click)="setKind('month')">Monat</button>
-        <button class="px-3 py-2" [class]="period().kind === 'year' ? 'bg-fuchsia-600 text-white' : 'bg-gray-100 text-indigo-800'" (click)="setKind('year')">Jahr</button>
+        <button class="px-3 py-2" [class]="period().kind === 'month' ? 'bg-fuchsia-600 text-white' : 'bg-surface text-fg-soft'" (click)="setKind('month')">Monat</button>
+        <button class="px-3 py-2" [class]="period().kind === 'year' ? 'bg-fuchsia-600 text-white' : 'bg-surface text-fg-soft'" (click)="setKind('year')">Jahr</button>
       </div>
       <button [class]="button" (click)="shift(-1)" aria-label="Vorheriger Zeitraum">‹</button>
       <h2 class="text-xl font-semibold capitalize min-w-36 text-center">{{ label() }}</h2>
@@ -34,23 +34,23 @@ const BUTTON = 'px-3 py-2 rounded-lg shadow bg-indigo-600 dark:bg-indigo-700 hov
       <div class="flex gap-2 ml-auto">
         <button [class]="button" [disabled]="!canExport()" (click)="exportXlsx()">Excel</button>
         <button [class]="button" [disabled]="!canExport()" (click)="exportPdf()">{{ exporting() ? 'PDF…' : 'PDF' }}</button>
-        <button class="px-3 py-2 rounded-lg shadow bg-gray-100 text-indigo-800 hover:bg-fuchsia-100" (click)="close.emit()">Zurück</button>
+        <button class="px-3 py-2 rounded-lg shadow bg-surface text-fg-soft hover:bg-accent-soft" (click)="close.emit()">Zurück</button>
       </div>
     </div>
     @if (exportError()) {
-      <p class="mb-4 p-2 rounded bg-red-200 text-red-900 text-sm">{{ exportError() }}</p>
+      <p class="mb-4 p-2 rounded bg-alert text-alert-ink text-sm">{{ exportError() }}</p>
     }
 
     @switch (state()) {
       @case ('loading') { <p class="text-center mt-8">Lade…</p> }
-      @case ('error') { <p class="p-3 rounded bg-red-200 text-red-900">Zusammenfassung konnte nicht geladen werden: {{ errorText() }}</p> }
+      @case ('error') { <p class="p-3 rounded bg-alert text-alert-ink">Zusammenfassung konnte nicht geladen werden: {{ errorText() }}</p> }
       @case ('ready') {
         @if (summary().months.length === 0) {
           <p [class]="card">Für {{ label() }} gibt es noch keine Daten.</p>
         } @else {
           @let s = summary();
           @if (s.uncoveredMonths.length) {
-            <p class="mb-4 p-2 rounded bg-red-200 text-red-900 font-semibold">Ausgaben nicht gedeckt im {{ monthList(s.uncoveredMonths) }}</p>
+            <p class="mb-4 p-2 rounded bg-alert text-alert-ink font-semibold">Ausgaben nicht gedeckt im {{ monthList(s.uncoveredMonths) }}</p>
           }
           <div class="grid gap-4 lg:grid-cols-3">
             <section [class]="card + ' h-fit'">
@@ -61,8 +61,8 @@ const BUTTON = 'px-3 py-2 rounded-lg shadow bg-indigo-600 dark:bg-indigo-700 hov
                 <dt>Ausgaben</dt><dd class="text-right">− {{ chf(s.plannedTotal) }}</dd>
                 <dt>Schuldenzahlungen</dt><dd class="text-right">− {{ chf(s.debtTotal) }}</dd>
                 <dt>Sparraten</dt><dd class="text-right">− {{ chf(s.savingsTotal) }}</dd>
-                <dt class="font-semibold border-t border-gray-400 pt-2">Kontostand Ende</dt>
-                <dd class="font-semibold text-right border-t border-gray-400 pt-2">{{ chf(s.endBalance) }} CHF</dd>
+                <dt class="font-semibold border-t border-line-strong pt-2">Kontostand Ende</dt>
+                <dd class="font-semibold text-right border-t border-line-strong pt-2">{{ chf(s.endBalance) }} CHF</dd>
                 <dt>Restschulden</dt><dd class="text-right">{{ chf(s.remainingDebt) }}</dd>
               </dl>
               @if (s.period.kind === 'year') {
@@ -79,7 +79,7 @@ const BUTTON = 'px-3 py-2 rounded-lg shadow bg-indigo-600 dark:bg-indigo-700 hov
                 <section [class]="card">
                   <h3 class="font-semibold text-lg mb-3">Monate <span class="text-xs font-normal opacity-60">in CHF</span></h3>
                   <!-- Header and month column stay in place while the table scrolls (sideways on phones) -->
-                  <div class="max-h-[70vh] overflow-auto overscroll-contain rounded border border-gray-300 bg-white">
+                  <div class="max-h-[70vh] overflow-auto overscroll-contain rounded border border-line bg-raised">
                     <table class="min-w-full border-separate border-spacing-0 text-sm tabular-nums">
                       <thead>
                         <tr class="text-xs">
@@ -91,14 +91,14 @@ const BUTTON = 'px-3 py-2 rounded-lg shadow bg-indigo-600 dark:bg-indigo-700 hov
                       </thead>
                       <tbody>
                         @for (m of s.months; track m.month; let odd = $odd) {
-                          @let row = odd ? 'bg-gray-50' : 'bg-white';
+                          @let row = odd ? 'bg-raised-soft' : 'bg-raised';
                           <tr>
-                            <td [class]="row + ' ' + firstCell + ' capitalize'" [class.text-red-700]="!m.plannedCovered" [class.italic]="m.carried"
+                            <td [class]="row + ' ' + firstCell + ' capitalize'" [class.text-danger]="!m.plannedCovered" [class.italic]="m.carried"
                                 [title]="(m.carried ? 'Übertragen, nicht gespeichert. ' : '') + (m.plannedCovered ? '' : 'Ausgaben nicht gedeckt')">{{ monthName(m.month) }}@if (!m.plannedCovered) { !}</td>
-                            <td [class]="row + ' ' + numCell" [class.text-red-700]="m.startBalance < 0">{{ chf(m.startBalance) }}</td>
-                            <td [class]="row + ' ' + numCell" [class.text-red-700]="m.income < 0">{{ chf(m.income) }}</td>
-                            <td [class]="row + ' ' + numCell" [class.text-red-700]="m.plannedTotal < 0">{{ chf(m.plannedTotal) }}</td>
-                            <td [class]="row + ' ' + numCell" [class.text-red-700]="m.debtTotal + m.savingsTotal < 0">{{ chf(m.debtTotal + m.savingsTotal) }}</td>
+                            <td [class]="row + ' ' + numCell" [class.text-danger]="m.startBalance < 0">{{ chf(m.startBalance) }}</td>
+                            <td [class]="row + ' ' + numCell" [class.text-danger]="m.income < 0">{{ chf(m.income) }}</td>
+                            <td [class]="row + ' ' + numCell" [class.text-danger]="m.plannedTotal < 0">{{ chf(m.plannedTotal) }}</td>
+                            <td [class]="row + ' ' + numCell" [class.text-danger]="m.debtTotal + m.savingsTotal < 0">{{ chf(m.debtTotal + m.savingsTotal) }}</td>
                             <td [class]="row + ' ' + numCell + ' font-semibold ' + balanceColor(m.endBalance)">{{ chf(m.endBalance) }}</td>
                           </tr>
                         }
@@ -107,10 +107,10 @@ const BUTTON = 'px-3 py-2 rounded-lg shadow bg-indigo-600 dark:bg-indigo-700 hov
                       <tfoot>
                         <tr class="font-bold">
                           <td [class]="footCell + ' sticky left-0 z-10 text-left'" title="Übertrag = Startvermögen, Saldo = Endstand">Total</td>
-                          <td [class]="footCell + ' text-right'" [class.text-red-700]="s.startBalance < 0" title="Startvermögen">{{ chf(s.startBalance) }}</td>
-                          <td [class]="footCell + ' text-right'" [class.text-red-700]="s.income < 0">{{ chf(s.income) }}</td>
-                          <td [class]="footCell + ' text-right'" [class.text-red-700]="s.plannedTotal < 0">{{ chf(s.plannedTotal) }}</td>
-                          <td [class]="footCell + ' text-right'" [class.text-red-700]="s.debtTotal + s.savingsTotal < 0">{{ chf(s.debtTotal + s.savingsTotal) }}</td>
+                          <td [class]="footCell + ' text-right'" [class.text-danger]="s.startBalance < 0" title="Startvermögen">{{ chf(s.startBalance) }}</td>
+                          <td [class]="footCell + ' text-right'" [class.text-danger]="s.income < 0">{{ chf(s.income) }}</td>
+                          <td [class]="footCell + ' text-right'" [class.text-danger]="s.plannedTotal < 0">{{ chf(s.plannedTotal) }}</td>
+                          <td [class]="footCell + ' text-right'" [class.text-danger]="s.debtTotal + s.savingsTotal < 0">{{ chf(s.debtTotal + s.savingsTotal) }}</td>
                           <td [class]="footCell + ' text-right ' + balanceColor(s.endBalance)" title="Endstand">{{ chf(s.endBalance) }}</td>
                         </tr>
                       </tfoot>
@@ -127,7 +127,7 @@ const BUTTON = 'px-3 py-2 rounded-lg shadow bg-indigo-600 dark:bg-indigo-700 hov
                       <span><span class="px-1 rounded text-xs font-semibold" [class]="p.kind === 'debt' ? 'bg-rose-200 text-rose-900' : 'bg-emerald-200 text-emerald-900'">{{ p.kind === 'debt' ? 'Schuld' : 'Sparen' }}</span> {{ p.name }}</span>
                       <span>bezahlt <b>{{ chf(p.paid) }}</b> · Rest {{ chf(p.remaining) }}</span>
                     </div>
-                    <div class="mt-1 h-2 rounded bg-gray-300 overflow-hidden">
+                    <div class="mt-1 h-2 rounded bg-deep overflow-hidden">
                       <div class="h-full" [class]="p.kind === 'debt' ? 'bg-rose-500' : 'bg-emerald-500'" [style.width.%]="progress(p.paid, p.startAmount)"></div>
                     </div>
                   </div>
@@ -141,7 +141,7 @@ const BUTTON = 'px-3 py-2 rounded-lg shadow bg-indigo-600 dark:bg-indigo-700 hov
                 <table class="w-full text-sm">
                   <tbody>
                     @for (e of s.expenses; track e.name) {
-                      <tr class="border-t border-gray-300 first:border-t-0">
+                      <tr class="border-t border-line first:border-t-0">
                         <td class="py-1">{{ e.name }}</td>
                         @if (s.period.kind === 'year') { <td class="text-right text-xs">{{ e.months }}×</td> }
                         <td class="text-right">{{ chf(e.total) }}</td>
@@ -205,7 +205,7 @@ export class FinanceSummary {
   }
 
   balanceColor(value: number): string {
-    return value < 0 ? 'text-red-700' : value > 0 ? 'text-green-700' : '';
+    return value < 0 ? 'text-danger' : value > 0 ? 'text-positive' : '';
   }
 
   progress(paid: number, start: number): number {

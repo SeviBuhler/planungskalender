@@ -60,3 +60,28 @@ describe('BudgetStore.save', () => {
     await expect(store.save('p1', BUDGET, 'v1')).rejects.toMatchObject({ message: 'permission denied' });
   });
 });
+
+// Chainable read query that records its steps and resolves to `result`
+function readSupabase(result: { data: unknown; error: null | { message: string } }) {
+  const steps: string[] = [];
+  const query: Record<string, unknown> = {};
+  for (const step of ['select', 'eq', 'gt', 'lte', 'order']) query[step] = (...args: unknown[]) => (steps.push(`${step}:${args.filter((a) => typeof a === 'string').join('=')}`), query);
+  query['maybeSingle'] = async () => (steps.push('maybeSingle'), result);
+  query['then'] = (resolve: (value: unknown) => unknown) => Promise.resolve(result).then(resolve);
+  return { steps, supabase: { client: { from: (table: string) => (steps.push(`from:${table}`), query) } } as unknown as Supabase };
+}
+
+describe('BudgetStore months after', () => {
+  it('lists the saved months after a month, oldest first', async () => {
+    const { steps, supabase } = readSupabase({ data: [{ month: '2026-12' }, { month: '2027-02' }], error: null });
+    expect(await new BudgetStore(supabase).monthsAfter('p1', '2026-10')).toEqual(['2026-12', '2027-02']);
+    expect(steps).toEqual(['from:month_budgets', 'select:month', 'eq:plan_id=p1', 'gt:month=2026-10', 'order:month']);
+  });
+
+  it('loads one month with its version, or null', async () => {
+    const { steps, supabase } = readSupabase({ data: { data: BUDGET, updated_at: 'v7' }, error: null });
+    expect(await new BudgetStore(supabase).loadVersioned('p1', '2026-10')).toEqual({ budget: BUDGET, version: 'v7' });
+    expect(steps).toEqual(['from:month_budgets', 'select:data, updated_at', 'eq:plan_id=p1', 'eq:month=2026-10', 'maybeSingle']);
+    expect(await new BudgetStore(readSupabase({ data: null, error: null }).supabase).loadVersioned('p1', '2026-11')).toBeNull();
+  });
+});

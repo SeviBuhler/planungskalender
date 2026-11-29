@@ -13,6 +13,7 @@ import { ThemeMode, ThemeService } from '../../services/theme';
 import { NavSide, NavSideService } from '../../services/nav-side';
 import { readCodeFromClipboard } from '../../features/auth/paste-code';
 import { Vault } from '../../features/crypto/vault';
+import { ShoppingOffline } from '../../features/shopping/shopping-offline';
 import { generateRecoveryCode } from '../../features/crypto/e2ee';
 import { errorMessage } from '../../services/error-message';
 import { runBusy } from '../../services/busy';
@@ -92,6 +93,7 @@ export class Settings implements OnInit {
     readonly navSide: NavSideService,
     route: ActivatedRoute,
     private router: Router,
+    private shoppingOffline: ShoppingOffline,
   ) {
     // Coming from "forgot password" on the login page
     this.passwordHint.set(route.snapshot.queryParamMap.has('password'));
@@ -157,6 +159,7 @@ export class Settings implements OnInit {
       if (error) throw new Error(`Das Konto konnte nicht gelöscht werden (${errorMessage(error)}).`);
       // The login no longer exists: only end it on this device (also removes the stored keys)
       await this.supabase.client.auth.signOut({ scope: 'local' });
+      this.shoppingOffline.clear();
       this.router.navigate(['/login']);
     }, this.accountError);
   }

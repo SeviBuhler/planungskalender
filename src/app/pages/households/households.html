@@ -1,4 +1,4 @@
-<div class="min-h-screen bg-gray-300 dark:bg-gray-800 p-3 md:p-6 text-sky-950 dark:text-sky-100">
+<div class="min-h-screen bg-page p-3 md:p-6 text-sky-950 dark:text-sky-100">
     <app-page-header title="Haushalte" />
 
     <div class="max-w-3xl mx-auto flex flex-col gap-4">
@@ -13,9 +13,9 @@
         }
 
         @for (h of households(); track h.id) {
-            <section class="rounded-lg bg-gray-100 dark:bg-gray-200 text-indigo-950 shadow p-4 flex flex-col gap-3">
+            <section class="rounded-lg bg-surface text-fg shadow p-4 flex flex-col gap-3">
                 <div class="flex flex-wrap items-center gap-2">
-                    <input class="flex-1 min-w-40 p-2 rounded bg-white font-semibold text-lg" [ngModel]="h.name" [disabled]="busy()" (change)="rename(h, $any($event.target).value)" aria-label="Name des Haushalts" />
+                    <input class="flex-1 min-w-40 p-2 rounded bg-raised font-semibold text-lg" [ngModel]="h.name" [disabled]="busy()" (change)="rename(h, $any($event.target).value)" aria-label="Name des Haushalts" />
                     <span class="text-sm">{{ h.memberCount }} {{ h.memberCount === 1 ? 'Mitglied' : 'Mitglieder' }}</span>
                 </div>
                 <div class="flex flex-wrap gap-4 text-sm">
@@ -29,15 +29,15 @@
                 @if (members().get(h.id); as list) {
                     <ul class="flex flex-wrap gap-2 text-sm" aria-label="Mitglieder">
                         @for (m of list; track m.id) {
-                            <li class="px-3 py-1 rounded-full bg-white">{{ m.name }}</li>
+                            <li class="px-3 py-1 rounded-full bg-raised">{{ m.name }}</li>
                         }
                     </ul>
                 }
                 <div class="flex flex-wrap items-center gap-2 text-sm">
                     <span class="mr-auto">Einladungscode: <b class="font-mono tracking-widest select-all">{{ h.inviteCode }}</b></span>
-                    <button class="px-3 py-1 rounded-lg shadow bg-white hover:bg-gray-200 disabled:opacity-60" [disabled]="busy()" (click)="shareCode(h)">{{ copiedId() === h.id ? 'Kopiert' : 'Einladen' }}</button>
-                    <button class="px-3 py-1 rounded-lg hover:bg-gray-200 disabled:opacity-60" [disabled]="busy()" (click)="renewCode(h)">Neuer Code</button>
-                    <button class="px-3 py-1 rounded-lg text-red-700 hover:bg-red-100 disabled:opacity-60" [disabled]="busy()" (click)="leave(h)">Verlassen</button>
+                    <button class="px-3 py-1 rounded-lg shadow bg-raised hover:bg-sunken disabled:opacity-60" [disabled]="busy()" (click)="shareCode(h)">{{ copiedId() === h.id ? 'Kopiert' : 'Einladen' }}</button>
+                    <button class="px-3 py-1 rounded-lg hover:bg-sunken disabled:opacity-60" [disabled]="busy()" (click)="renewCode(h)">Neuer Code</button>
+                    <button class="px-3 py-1 rounded-lg text-danger hover:bg-danger-soft disabled:opacity-60" [disabled]="busy()" (click)="leave(h)">Verlassen</button>
                 </div>
             </section>
         } @empty {
@@ -47,9 +47,9 @@
         }
 
         <div class="grid gap-4 md:grid-cols-2">
-            <section class="rounded-lg bg-gray-100 dark:bg-gray-200 text-indigo-950 shadow p-4 flex flex-col gap-3">
+            <section class="rounded-lg bg-surface text-fg shadow p-4 flex flex-col gap-3">
                 <h2 class="font-semibold text-lg">Neuer Haushalt</h2>
-                <input class="p-2 rounded bg-white" [(ngModel)]="newName" placeholder="Name, z. B. Wir zwei" />
+                <input class="p-2 rounded bg-raised" [(ngModel)]="newName" placeholder="Name, z. B. Wir zwei" />
                 <div class="flex flex-wrap gap-4 text-sm">
                     @for (m of modules; track m.id) {
                         <label class="flex items-center gap-2">
@@ -60,9 +60,9 @@
                 </div>
                 <button class="p-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white disabled:opacity-60" [disabled]="busy()" (click)="create()">Haushalt erstellen</button>
             </section>
-            <section class="rounded-lg bg-gray-100 dark:bg-gray-200 text-indigo-950 shadow p-4 flex flex-col gap-3">
+            <section class="rounded-lg bg-surface text-fg shadow p-4 flex flex-col gap-3">
                 <h2 class="font-semibold text-lg">Haushalt beitreten</h2>
-                <input class="p-2 rounded bg-white uppercase" [(ngModel)]="inviteCode" placeholder="Einladungscode" />
+                <input class="p-2 rounded bg-raised uppercase" [(ngModel)]="inviteCode" placeholder="Einladungscode" />
                 <button class="p-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white disabled:opacity-60" [disabled]="busy()" (click)="join()">Beitreten</button>
             </section>
         </div>

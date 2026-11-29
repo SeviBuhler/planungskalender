@@ -4,6 +4,7 @@ import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { filter, map } from 'rxjs';
+import { ShoppingOffline } from '../../features/shopping/shopping-offline';
 import { Supabase } from '../../services/supabase';
 
 // Stroke icons (24×24) for the phone bar and the menu; fixed markup, so it may skip sanitizing
@@ -31,7 +32,7 @@ const MENU = [
 ];
 
 const BUTTON = 'px-4 py-2 rounded-lg shadow-2xl hover:bg-fuchsia-500 text-white dark:text-sky-100';
-const ITEM = 'flex w-full items-center gap-3 px-3 py-2.5 md:py-2 rounded-lg text-left transition-colors hover:bg-indigo-50 focus:outline-none focus-visible:bg-indigo-50 dark:hover:bg-indigo-800 dark:focus-visible:bg-indigo-800';
+const ITEM = 'flex w-full items-center gap-3 px-3 py-2.5 md:py-2 rounded-lg text-left transition-colors hover:bg-highlight focus:outline-none focus-visible:bg-highlight dark:hover:bg-indigo-800 dark:focus-visible:bg-indigo-800';
 // For a page's own [menuItems] entries, which only phones list there
 export const PHONE_MENU_ITEM = ITEM + ' md:hidden';
 // Frosted glass for the floating phone controls; content stays faintly visible behind them
@@ -76,8 +77,8 @@ export const GLASS = 'bg-white/70 backdrop-blur-xl backdrop-saturate-150 shadow-
         <!-- Phones: rises from the bar over a dimmed page. Larger screens: drops from the gear. -->
         <div class="fixed inset-0 z-40 bg-indigo-950/20 md:hidden" animate.enter="anim-fade-in" animate.leave="anim-fade-out"></div>
         <div role="menu" data-menu
-             class="phone-menu fixed right-3 bottom-[calc(max(1rem,env(safe-area-inset-bottom))+5.25rem)] z-50 w-64 rounded-2xl bg-white/95 p-1.5 text-indigo-950 shadow-xl ring-1 ring-black/5 backdrop-blur-xl
-                    md:absolute md:bottom-auto md:right-0 md:top-full md:mt-2 md:w-48 md:rounded-xl md:bg-white md:p-1 md:backdrop-blur-none
+             class="phone-menu fixed right-3 bottom-[calc(max(1rem,env(safe-area-inset-bottom))+5.25rem)] z-50 w-64 rounded-2xl bg-white/95 p-1.5 text-fg shadow-xl ring-1 ring-black/5 backdrop-blur-xl
+                    md:absolute md:bottom-auto md:right-0 md:top-full md:mt-2 md:w-48 md:rounded-xl md:bg-raised md:p-1 md:backdrop-blur-none
                     dark:bg-indigo-950/95 dark:text-sky-100 dark:ring-white/10 md:dark:bg-indigo-950"
              animate.enter="anim-menu-in" animate.leave="anim-menu-out" (keydown)="onMenuKeydown($event)" (click)="onMenuClick($event)">
           <ng-content select="[menuItems]" />
@@ -150,6 +151,7 @@ export class PageHeader {
   readonly open = signal(false);
   private readonly supabase = inject(Supabase);
   private readonly router = inject(Router);
+  private readonly shoppingOffline = inject(ShoppingOffline);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   // Highlights the gear while one of its pages is shown
   readonly inMenu = toSignal(
@@ -195,7 +197,9 @@ export class PageHeader {
     this.open.set(false);
     // Only this device: without scope Supabase ends the login on every device
     const result = await this.supabase.client.auth.signOut({ scope: 'local' });
-    if (!result.error) this.router.navigate(['/login']);
+    if (result.error) return;
+    this.shoppingOffline.clear(); // the shopping lists kept on this device for use without reception
+    this.router.navigate(['/login']);
   }
 
   private isMenuPage() {

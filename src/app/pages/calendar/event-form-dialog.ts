@@ -50,6 +50,12 @@ export class EventFormDialog {
   readonly creatorId = computed(() => formCreator(this.form(), this.userId()));
   readonly canEditParticipants = computed(() => canEditParticipants(this.form(), this.userId()));
   readonly showsRecurrence = computed(() => showsRecurrence(this.form()));
+  // Reminders are per participant; someone who only sees a shared event gets none
+  readonly takesPart = computed(() => {
+    const f = this.form();
+    const userId = this.userId();
+    return !f.original || f.householdChoice === 'private' || !userId || f.participants.includes(userId);
+  });
   // The last day of a series that ends within the next weeks, for the hint with "Verlängern"
   readonly seriesEnd = computed(() => seriesEndsSoon(this.form()));
 
