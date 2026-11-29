@@ -118,10 +118,15 @@
                                                     <span class="font-semibold">{{ weekday }}</span>
                                                 }
                                                 @for (day of m.days; track day.date.getTime()) {
-                                                    <button class="aspect-square rounded-full hover:bg-fuchsia-100"
+                                                    <button class="relative aspect-square rounded-full hover:bg-fuchsia-100"
                                                             [class.invisible]="!day.inMonth"
                                                             [class.bg-indigo-600]="day.isToday" [class.text-white]="day.isToday"
-                                                            (click)="openDay(day.date)">{{ day.date.getDate() }}</button>
+                                                            [attr.aria-label]="day.busy ? day.date.getDate() + ', mit Terminen' : null"
+                                                            (click)="openDay(day.date)">{{ day.date.getDate() }}
+                                                        @if (day.busy) {
+                                                            <span class="absolute bottom-0.5 left-1/2 size-1 -translate-x-1/2 rounded-full" [class]="day.isToday ? 'bg-white' : 'bg-fuchsia-600'" aria-hidden="true"></span>
+                                                        }
+                                                    </button>
                                                 }
                                             </div>
                                         </section>
@@ -141,9 +146,10 @@
                                         <div class="md:min-h-28 rounded-lg p-1 text-left shadow cursor-pointer overflow-hidden"
                                              [class.bg-gray-100]="day.inMonth" [class.bg-gray-200]="!day.inMonth" [class.opacity-50]="!day.inMonth"
                                              (click)="openDay(day.date)">
-                                            <span class="inline-flex h-6 w-6 items-center justify-center rounded-full text-sm"
+                                            <button type="button" class="inline-flex h-6 w-6 items-center justify-center rounded-full text-sm"
                                                   [class.bg-indigo-600]="day.isToday" [class.text-white]="day.isToday"
-                                                  [class.text-indigo-800]="!day.isToday">{{ day.date.getDate() }}</span>
+                                                  [class.text-indigo-800]="!day.isToday" [attr.aria-label]="dayLabel(day.date)"
+                                                  (click)="openDay(day.date); $event.stopPropagation()">{{ day.date.getDate() }}</button>
                                             @for (event of day.events.slice(0, maxTiles); track event.id) {
                                                 <button class="block w-full mt-0.5 px-1 rounded text-left text-[11px] md:text-xs truncate ring-sky-600 hover:opacity-80"
                                                         [class]="tileClass(event)" [class.ring-2]="event.householdId" [class.opacity-60]="isInfo(event)"
@@ -239,7 +245,8 @@
                                         </div>
                                         <div class="relative flex-1 border-l border-gray-300">
                                             @for (hour of hours; track hour) {
-                                                <div class="h-12 border-t border-gray-300 hover:bg-fuchsia-50 cursor-pointer" (click)="newEventAt(hour)"></div>
+                                                <button type="button" class="block w-full h-12 border-t border-gray-300 hover:bg-fuchsia-50 focus-visible:bg-fuchsia-50 cursor-pointer"
+                                                        [attr.aria-label]="'Neuer Termin um ' + (hour < 10 ? '0' + hour : hour) + ':00'" (click)="newEventAt(hour)"></button>
                                             }
                                             @for (p of page.positioned; track p.event.id) {
                                                 <button class="absolute flex flex-col justify-start overflow-hidden rounded border border-white px-1 text-left text-xs ring-sky-600 ring-inset hover:opacity-80"
@@ -282,7 +289,8 @@
     @if (form(); as f) {
         <div class="dialog-backdrop fixed inset-0 flex items-center justify-center bg-black/40 p-3"
              animate.enter="anim-fade-in" animate.leave="anim-fade-out" (click)="dismissForm()">
-            <section animate.enter="anim-dialog-in" animate.leave="anim-dialog-out" class="w-full max-w-lg rounded-2xl bg-gray-100 text-indigo-950 shadow-2xl p-4 flex flex-col gap-3" (click)="$event.stopPropagation()">
+            <section animate.enter="anim-dialog-in" animate.leave="anim-dialog-out" class="w-full max-w-lg rounded-2xl bg-gray-100 text-indigo-950 shadow-2xl p-4 flex flex-col gap-3" (click)="$event.stopPropagation()"
+                     role="dialog" aria-modal="true" [attr.aria-label]="f.original ? 'Termin bearbeiten' : 'Neuer Termin'">
                 <app-event-form-dialog [form]="f" [saving]="saving()" [errorText]="errorText()" [userId]="userId()"
                                        [visibilityOptions]="visibilityOptions()" [members]="formMembers(f)"
                                        (patch)="patchForm($event)" (categoryChange)="setCategory($event)" (recurrenceChange)="setRecurrence($event)"

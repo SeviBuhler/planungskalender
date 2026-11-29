@@ -1,5 +1,5 @@
 import { CalendarEvent } from './calendar-layout';
-import { editEventForm, formChanged, newEventForm, patchEventForm, prepareSave, toggleParticipant, withCategory, withRecurrence } from './event-form';
+import { editEventForm, extendSeries, formChanged, seriesEndsSoon, newEventForm, patchEventForm, prepareSave, toggleParticipant, withCategory, withRecurrence } from './event-form';
 
 const event = (changes: Partial<CalendarEvent> = {}): CalendarEvent => ({
   id: 'e1', title: 'Zahnarzt', description: null, locked: false,
@@ -151,5 +151,27 @@ describe('event form', () => {
   it('only sets the category when an existing event becomes a birthday', () => {
     const f = withCategory(editEventForm(event()), 'birthday');
     expect([f.category, f.allDay, f.recurrence]).toEqual(['birthday', false, 'none']);
+  });
+
+  it('says shortly before that a series ends', () => {
+    const today = new Date(2026, 10, 1);
+    const series = (until: string) => editEventForm(event({ seriesId: 's1', recurrence: 'weekly', recurrenceUntil: until }));
+    expect(seriesEndsSoon(series('2026-11-24'), today)).toEqual(new Date(2026, 10, 24));
+    expect(seriesEndsSoon(series('2026-11-01'), today)).toEqual(new Date(2026, 10, 1)); // ends today
+    expect(seriesEndsSoon(series('2027-01-15'), today)).toBeNull(); // still far away
+    expect(seriesEndsSoon(series('2026-10-31'), today)).toBeNull(); // already over
+    expect(seriesEndsSoon(editEventForm(event()), today)).toBeNull(); // no series
+    expect(seriesEndsSoon(newEventForm(new Date(2026, 10, 3, 9), 'me'), today)).toBeNull();
+  });
+
+  it('extends a series from this occurrence for the usual length', () => {
+    const occurrence = event({ seriesId: 's1', recurrence: 'weekly', recurrenceUntil: '2026-11-24' });
+    const f = patchEventForm(editEventForm(occurrence), extendSeries(editEventForm(occurrence)));
+    expect([f.scope, f.recurrence, f.recurrenceUntil]).toEqual(['following', 'weekly', '2027-11-24']);
+    const save = prepareSave(f, 'me', new Set());
+    if (!('kind' in save) || save.kind !== 'replace') throw new Error('expected replace');
+    expect(save.inputs.at(-1)?.start).toEqual(new Date(2027, 10, 23, 9)); // last Tuesday before the new end
+    expect(save).toMatchObject({ kind: 'replace', remove: { seriesId: 's1', from: occurrence.start } });
+    expect(extendSeries(editEventForm(event()))).toEqual({});
   });
 });

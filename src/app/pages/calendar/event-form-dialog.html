@@ -26,6 +26,16 @@
         </label>
     }
 </div>
+@if (seriesEnd()) {
+    <div class="flex flex-wrap items-center gap-2 rounded-lg bg-amber-100 p-2 text-sm text-amber-950" role="status">
+        <span class="flex-1">Diese Serie endet am {{ dateLabel(f.original?.recurrenceUntil) }}.</span>
+        @if (f.scope !== 'following' || f.recurrenceUntil === f.original?.recurrenceUntil) {
+            <button type="button" class="px-3 py-1 rounded-lg shadow bg-white hover:bg-amber-50" (click)="extendSeries()">Verlängern</button>
+        } @else {
+            <span>Neu bis {{ dateLabel(f.recurrenceUntil) }}, wird mit Speichern übernommen.</span>
+        }
+    </div>
+}
 @if (f.original?.seriesId) {
     <div class="flex flex-col gap-1 text-sm">Wiederkehrender Termin: Änderung gilt für
         <app-select ariaLabel="Änderung gilt für" [options]="scopeOptions" [value]="f.scope" (valueChange)="patch.emit({ scope: $any($event) })" />

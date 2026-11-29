@@ -34,6 +34,9 @@ const LOCKED_TITLE = '🔒 Verschlüsselt';
 const MIGRATE_PAGE = 1000;
 const MIGRATE_CHUNK = 200;
 
+// Supabase returns at most 1000 rows per request
+const PAGE_SIZE = 1000;
+
 // Title and description are encrypted with the key of the household (or the personal key)
 async function toEvent(row: EventRow, vault: Vault): Promise<CalendarEvent> {
   const title = await vault.decrypt('calendar', row.title);
@@ -103,14 +106,22 @@ export class CalendarStore {
   async listRange(from: Date, to: Date): Promise<CalendarEvent[]> {
     await this.vault.ready();
     this.migration ??= this.encryptExisting().catch((error) => console.error('Termine verschlüsseln fehlgeschlagen', error));
-    const { data, error } = await this.supabase.client
-      .from('calendar_events')
-      .select(COLUMNS)
-      .lt('starts_at', to.toISOString())
-      .gte('ends_at', from.toISOString())
-      .order('starts_at');
-    if (error) throw error;
-    return Promise.all((data as EventRow[]).map((row) => toEvent(row, this.vault)));
+    // The server sends at most PAGE_SIZE rows per request, so many events come in several pages
+    const rows: EventRow[] = [];
+    for (let offset = 0; ; offset += PAGE_SIZE) {
+      const { data, error } = await this.supabase.client
+        .from('calendar_events')
+        .select(COLUMNS)
+        .lt('starts_at', to.toISOString())
+        .gte('ends_at', from.toISOString())
+        .order('starts_at')
+        .order('id')
+        .range(offset, offset + PAGE_SIZE - 1);
+      if (error) throw error;
+      rows.push(...(data as EventRow[]));
+      if (data.length < PAGE_SIZE) break;
+    }
+    return Promise.all(rows.map((row) => toEvent(row, this.vault)));
   }
 
   // Replaces an event, or the occurrences of a series from a date on, with new events in one

@@ -534,4 +534,81 @@ describe('Calendar', () => {
     // "Später" again: the hint stays
     expect(component.errorText()).toContain('noch nicht entsperrt');
   });
+
+  it('loads the shown year and marks the days with events in the year view', async () => {
+    store.events.push({
+      id: 'trip', title: 'Ferien', description: null, start: new Date(2026, 6, 30), end: new Date(2026, 7, 2),
+      allDay: true, ownerId: 'me', householdId: null, category: null, seriesId: null, recurrence: null, recurrenceUntil: null, reminderMinutes: null, birthYear: null,
+    });
+    component.setView('year');
+    await fixture.whenStable();
+    const [from, to] = store.ranges.at(-1)!;
+    expect([from, to]).toEqual([new Date(2026, 0, 1), new Date(2027, 0, 1)]);
+
+    const page = component.pages()[1];
+    const busy = page.yearMonths.flatMap((m) => m.days.filter((d) => d.busy).map((d) => `${d.date.getMonth() + 1}/${d.date.getDate()}`));
+    expect(busy).toEqual(['7/30', '7/31', '8/1', '10/28']);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('[aria-label$="mit Terminen"]').length).toBe(4);
+  });
+
+  it('opens a day from the keyboard with the day number of a month cell', () => {
+    fixture.detectChanges();
+    const button = fixture.nativeElement.querySelector('button[aria-label="Mittwoch, 28. Oktober öffnen"]') as HTMLButtonElement;
+    expect(button).toBeTruthy();
+    button.click();
+    expect(component.view()).toBe('day');
+    expect(component.date()).toEqual(new Date(2026, 9, 28));
+  });
+
+  it('offers the hours of the day view as buttons for a new event', () => {
+    component.setView('day');
+    fixture.detectChanges();
+    const slot = fixture.nativeElement.querySelector('button[aria-label="Neuer Termin um 14:00"]') as HTMLButtonElement;
+    slot.click();
+    expect(component.form()?.startTime).toBe('14:00');
+  });
+
+  it('saves the event with Enter in the title, but not with Enter on a checkbox', async () => {
+    const save = vi.spyOn(component, 'saveEvent').mockResolvedValue();
+    component.newEvent();
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    const box = el.querySelector('[role=dialog] input[type=checkbox]') as HTMLInputElement;
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(save).not.toHaveBeenCalled();
+    const title = el.querySelector('input[aria-label=Titel]') as HTMLInputElement;
+    title.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(save).toHaveBeenCalledTimes(1);
+    const description = el.querySelector('[role=dialog] textarea');
+    description?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('says when a series ends soon and extends it from this occurrence', async () => {
+    component.newEvent(new Date(2026, 10, 2, 18));
+    component.patchForm({ title: 'Yoga', recurrence: 'weekly', recurrenceUntil: '2026-11-16' }); // 21 days after today
+    await component.saveEvent();
+    const series = () => store.events.filter((e) => e.seriesId).sort((a, b) => a.start.getTime() - b.start.getTime());
+    component.editEvent(series()[1]);
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    const hint = () => el.querySelector('[role=dialog] [role=status]')?.textContent ?? '';
+    expect(hint()).toContain('Diese Serie endet am 16. November 2026.');
+    const extend = [...el.querySelectorAll('[role=dialog] button')].find((b) => b.textContent?.trim() === 'Verlängern') as HTMLButtonElement;
+    extend.click();
+    fixture.detectChanges();
+    expect(hint()).toContain('Neu bis 16. November 2027');
+    await component.saveEvent();
+    expect(series()[0].start).toEqual(new Date(2026, 10, 2, 18));
+    expect(series().at(-1)?.start).toEqual(new Date(2027, 10, 15, 18));
+    expect(new Set(series().map((e) => e.seriesId)).size).toBe(1);
+  });
+
+  it('shows no end hint for a series that runs on for long', async () => {
+    const series = await createSeries(); // ends 35 days after today
+    component.editEvent(series()[0]);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('[role=dialog] [role=status]')).toBeNull();
+  });
 });

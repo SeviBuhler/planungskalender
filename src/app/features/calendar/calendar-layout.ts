@@ -127,6 +127,20 @@ export function eventsOnDay(events: CalendarEvent[], day: Date): CalendarEvent[]
     .sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start.getTime() - b.start.getTime());
 }
 
+// The days between `from` and `to` that have at least one event, as startOfDay times; for the
+// dots of the year view, without checking every day against every event
+export function daysWithEvents(events: CalendarEvent[], from: Date, to: Date): Set<number> {
+  const days = new Set<number>();
+  for (const event of events) {
+    let day = startOfDay(event.start < from ? from : event.start);
+    while (day < to && overlapsDay(event, day, addDays(day, 1))) {
+      days.add(day.getTime());
+      day = addDays(day, 1);
+    }
+  }
+  return days;
+}
+
 // Places the timed events of a day on a 24h column; events that overlap share the width side by side
 export function layoutDay(events: CalendarEvent[], day: Date): PositionedEvent[] {
   const dayStart = startOfDay(day).getTime();

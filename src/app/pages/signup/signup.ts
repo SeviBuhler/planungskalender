@@ -18,6 +18,7 @@ import { runBusy } from '../../services/busy';
 export class Signup {
   email: string = '';
   password: string = '';
+  repeatPassword = '';
   displayName: string = '';
   code: string = '';
 
@@ -25,6 +26,7 @@ export class Signup {
   readonly step = signal<'form' | 'code'>('form');
   readonly busy = signal(false);
   readonly errorText = signal('');
+  readonly showPassword = signal(false);
 
   // Where the login goes afterwards, e.g. the invitation link that brought the user here
   readonly returnQuery: { returnUrl?: string };
@@ -38,6 +40,10 @@ export class Signup {
     const ruleError = passwordRuleError(this.password);
     if (ruleError) {
       this.errorText.set(ruleError);
+      return;
+    }
+    if (this.repeatPassword !== this.password) {
+      this.errorText.set('Die beiden Passwörter sind nicht gleich.');
       return;
     }
     await this.run(async () => {

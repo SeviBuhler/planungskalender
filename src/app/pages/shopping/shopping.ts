@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ShoppingItem, ShoppingList, ShoppingStore, quantityLabel } from '../../features/shopping/shopping-store';
 import { MIN_SEARCH_LENGTH, Product, ProductSearch } from '../../features/shopping/product-search';
-import { PriceState, StorePrices, StoreProduct, chainLabel, cheapest, formatPrice, priceKey } from '../../features/shopping/store-prices';
+import { PriceState, StorePrices, StoreProduct, chainLabel, cheapest, formatPrice, formatUnitPrice, priceKey, unitPrice } from '../../features/shopping/store-prices';
 import { DealPick, StoreDeals } from './store-deals/store-deals';
 import { flyToCart } from '../../features/shopping/fly-to-cart';
 import { Household, HouseholdStore } from '../../features/households/household-store';
@@ -136,6 +136,12 @@ export class Shopping implements OnDestroy {
   readonly priceOpenId = signal<string | null>(null);
   readonly chainLabel = chainLabel;
   readonly formatPrice = formatPrice;
+
+  // "2.40/kg" under a price, when the pack size is known
+  unitLabel(product: StoreProduct): string | null {
+    const price = unitPrice(product);
+    return price && formatUnitPrice(price);
+  }
   readonly quantityLabel = quantityLabel;
 
   // Form fields for "Neue Liste" and the list settings

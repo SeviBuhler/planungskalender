@@ -71,11 +71,11 @@ export class BudgetStore {
     if (error) throw error;
   }
 
-  async latestMonth(planId: string): Promise<string | null> {
-    const { data, error } = await this.supabase.client
-      .from('month_budgets')
-      .select('month')
-      .eq('plan_id', planId)
+  // The newest saved month, or the newest up to `until` (YYYY-MM, inclusive)
+  async latestMonth(planId: string, until?: string): Promise<string | null> {
+    let query = this.supabase.client.from('month_budgets').select('month').eq('plan_id', planId);
+    if (until) query = query.lte('month', until);
+    const { data, error } = await query
       .order('month', { ascending: false })
       .limit(1)
       .maybeSingle();

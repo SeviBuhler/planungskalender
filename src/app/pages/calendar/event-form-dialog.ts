@@ -1,7 +1,7 @@
 import { Component, computed, input, output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Category, Recurrence } from '../../features/calendar/calendar-layout';
-import { EventForm, canEditParticipants, formCreator, showsRecurrence } from '../../features/calendar/event-form';
+import { EventForm, canEditParticipants, extendSeries, formCreator, fromInputs, seriesEndsSoon, showsRecurrence } from '../../features/calendar/event-form';
 import { ALL_DAY_REMINDERS, CATEGORIES, RECURRENCES, REMINDERS } from '../../features/calendar/recurrence';
 import { HouseholdMember } from '../../features/households/household-store';
 import { Select, SelectOption } from '../../components/select/select';
@@ -21,7 +21,7 @@ const CATEGORY_OPTIONS: SelectOption[] = [{ value: '', label: 'Keine' }, ...CATE
 @Component({
   selector: 'app-event-form-dialog',
   imports: [FormsModule, Select, BirthdayIcon],
-  host: { style: 'display: contents' },
+  host: { style: 'display: contents', '(keydown.enter)': 'onEnter($event)' },
   templateUrl: './event-form-dialog.html',
 })
 export class EventFormDialog {
@@ -37,6 +37,7 @@ export class EventFormDialog {
   readonly recurrenceChange = output<Recurrence | 'none'>();
   readonly participantToggle = output<string>();
   readonly save = output<void>();
+
   readonly remove = output<void>();
   readonly cancel = output<void>();
 
@@ -49,4 +50,24 @@ export class EventFormDialog {
   readonly creatorId = computed(() => formCreator(this.form(), this.userId()));
   readonly canEditParticipants = computed(() => canEditParticipants(this.form(), this.userId()));
   readonly showsRecurrence = computed(() => showsRecurrence(this.form()));
+  // The last day of a series that ends within the next weeks, for the hint with "Verlängern"
+  readonly seriesEnd = computed(() => seriesEndsSoon(this.form()));
+
+  // Enter in a text, date or time field saves, like a form; not in the description or on a button
+  onEnter(event: Event) {
+    const target = event.target as HTMLElement;
+    if (!(target instanceof HTMLInputElement) || target.type === 'checkbox' || this.saving()) return;
+    if ((event as KeyboardEvent).isComposing) return; // e.g. choosing a character with an IME
+    event.preventDefault();
+    this.save.emit();
+  }
+
+  // "2026-12-24" → "24. Dezember 2026"
+  dateLabel(value: string | null | undefined): string {
+    return value ? fromInputs(value, '00:00').toLocaleDateString('de-CH', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+  }
+
+  extendSeries() {
+    this.patch.emit(extendSeries(this.form()));
+  }
 }

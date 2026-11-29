@@ -1,4 +1,4 @@
-import { ChainResult, StorePrices, StoreProduct, cheapest, priceKey } from './store-prices';
+import { ChainResult, StorePrices, StoreProduct, cheapest, formatUnitPrice, priceKey, unitPrice } from './store-prices';
 import { Supabase } from '../../services/supabase';
 
 function product(chain: StoreProduct['chain'], price: number): StoreProduct {
@@ -30,6 +30,31 @@ describe('store prices', () => {
     expect(cheapest(results)?.chain).toBe('aldi');
     expect(cheapest([])).toBeNull();
     expect(priceKey('  Bio   Milch ')).toBe('bio milch');
+  });
+
+  it('reads the price per kg or litre from the pack size', () => {
+    const at = (price: number, size: string | null) => unitPrice({ price, size });
+    expect(at(2, '500 g')).toEqual({ value: 4, unit: 'kg' });
+    expect(at(3, '1,5 l')).toEqual({ value: 2, unit: 'l' });
+    expect(at(3, '6 x 0.5 l')).toEqual({ value: 1, unit: 'l' });
+    expect(at(1, '75cl')?.unit).toBe('l');
+    expect(at(1, '75cl')?.value).toBeCloseTo(1.333, 3);
+    expect(at(1.2, '2 dl')?.value).toBeCloseTo(6, 6);
+    expect(at(4, '1kg')).toEqual({ value: 4, unit: 'kg' });
+    for (const size of [null, '', '10 Stück', 'ca. 500 g', '0 g', 'gross']) expect(at(1, size)).toBeNull();
+    expect(formatUnitPrice({ value: 2.4, unit: 'kg' })).toBe('2.40/kg');
+  });
+
+  it('compares packs of different size by the price per kg', () => {
+    const sized = (chain: StoreProduct['chain'], price: number, size: string | null) => ({ ...product(chain, price), size });
+    const results: ChainResult[] = [
+      { chain: 'migros', products: [sized('migros', 2.5, '500 g')] }, // 5.00/kg
+      { chain: 'coop', products: [sized('coop', 4, '1 kg')] }, // 4.00/kg
+    ];
+    expect(cheapest(results)?.chain).toBe('coop');
+    // One size unknown, or kg against litres: the plain price decides
+    expect(cheapest([...results, { chain: 'aldi', products: [sized('aldi', 3, null)] }])?.chain).toBe('migros');
+    expect(cheapest([results[0], { chain: 'aldi', products: [sized('aldi', 2, '1 l')] }])?.chain).toBe('aldi');
   });
 
   it('loads only known stores and saves them in a fixed order', async () => {
@@ -68,5 +93,58 @@ describe('store prices', () => {
     stores.request(['Milch']);
     await new Promise((r) => setTimeout(r));
     expect(stores.prices().get('milch')?.status).toBe('error');
+  });
+
+  it('tries a failed search again after five minutes, not before', async () => {
+    let fail = true;
+    let calls = 0;
+    const { supabase } = fakeSupabase(async () => {
+      calls++;
+      return fail ? { data: null, error: { message: 'offline' } } : { data: { results: [{ chain: 'migros', products: [product('migros', 2)] }] }, error: null };
+    });
+    const stores = new StorePrices(supabase);
+    stores.chains.set(['migros']);
+    const start = Date.now();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(start);
+    stores.request(['Milch']);
+    await new Promise((r) => setTimeout(r));
+    expect(stores.prices().get('milch')?.status).toBe('error');
+
+    now.mockReturnValue(start + 60_000);
+    stores.request(['Milch']);
+    await new Promise((r) => setTimeout(r));
+    expect(calls).toBe(1);
+
+    fail = false;
+    now.mockReturnValue(start + 5 * 60_000 + 1);
+    stores.request(['Milch']);
+    expect(stores.prices().get('milch')?.status).toBe('loading');
+    await new Promise((r) => setTimeout(r));
+    expect(calls).toBe(2);
+    expect(stores.prices().get('milch')?.status).toBe('done');
+    expect(stores.prices().get('milch')?.retryAt).toBeUndefined();
+    now.mockRestore();
+  });
+
+  it('asks again later when one store did not answer, keeping the other results meanwhile', async () => {
+    let calls = 0;
+    const { supabase } = fakeSupabase(async () => {
+      calls++;
+      return { data: { results: [{ chain: 'migros', products: [product('migros', 2)] }, { chain: 'coop', products: [], error: 'down' }] }, error: null };
+    });
+    const stores = new StorePrices(supabase);
+    stores.chains.set(['migros', 'coop']);
+    const start = Date.now();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(start);
+    stores.request(['Milch']);
+    await new Promise((r) => setTimeout(r));
+    expect(stores.prices().get('milch')?.retryAt).toBe(start + 5 * 60_000);
+
+    now.mockReturnValue(start + 6 * 60_000);
+    stores.request(['Milch']);
+    expect(stores.prices().get('milch')?.results.length).toBe(2); // still shown while loading
+    await new Promise((r) => setTimeout(r));
+    expect(calls).toBe(2);
+    now.mockRestore();
   });
 });

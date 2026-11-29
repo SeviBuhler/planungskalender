@@ -42,11 +42,15 @@ export interface ChainResult {
 export interface PriceState {
   status: 'loading' | 'done' | 'error';
   results: ChainResult[];
+  // The search failed (or a store did not answer): asked again from this time on (ms)
+  retryAt?: number;
 }
 
 // At most this many price searches run at once, so a long list does not flood the stores
 const CONCURRENT = 2;
 const PROMOTIONS_MS = 30 * 60 * 1000;
+// A failed price search is tried again after this long, when the list asks for it
+const RETRY_MS = 5 * 60 * 1000;
 
 export function priceKey(name: string): string {
   return name.trim().toLowerCase().replace(/\s+/g, ' ');
@@ -56,12 +60,41 @@ export function formatPrice(price: number): string {
   return price.toFixed(2);
 }
 
-// The first hit of each chain is its best match; the cheapest of those wins
+export interface UnitPrice {
+  value: number; // CHF per unit
+  unit: 'kg' | 'l';
+}
+
+const UNITS: Record<string, { unit: UnitPrice['unit']; factor: number }> = {
+  g: { unit: 'kg', factor: 0.001 },
+  kg: { unit: 'kg', factor: 1 },
+  ml: { unit: 'l', factor: 0.001 },
+  cl: { unit: 'l', factor: 0.01 },
+  dl: { unit: 'l', factor: 0.1 },
+  l: { unit: 'l', factor: 1 },
+};
+
+// Price per kg or litre from a pack size like "500 g", "1,5 l" or "6 x 0.5 l"; null if unknown
+export function unitPrice(product: Pick<StoreProduct, 'price' | 'size'>): UnitPrice | null {
+  const match = product.size?.toLowerCase().match(/^\s*(?:(\d+)\s*[x×]\s*)?(\d+(?:[.,]\d+)?)\s*(kg|g|ml|cl|dl|l)\b/);
+  if (!match) return null;
+  const count = match[1] ? Number(match[1]) : 1;
+  const amount = Number(match[2].replace(',', '.')) * count * UNITS[match[3]].factor;
+  return amount > 0 ? { value: product.price / amount, unit: UNITS[match[3]].unit } : null;
+}
+
+export function formatUnitPrice(price: UnitPrice): string {
+  return `${formatPrice(price.value)}/${price.unit}`;
+}
+
+// The first hit of each chain is its best match; the cheapest of those wins. When every pack size
+// is known in the same unit, the price per kg or litre decides, so 1 kg is not beaten by 500 g.
 export function cheapest(results: ChainResult[]): StoreProduct | null {
-  return results
-    .map((r) => r.products[0])
-    .filter((p): p is StoreProduct => !!p)
-    .reduce<StoreProduct | null>((best, p) => (!best || p.price < best.price ? p : best), null);
+  const best = results.map((r) => r.products[0]).filter((p): p is StoreProduct => !!p);
+  const units = best.map(unitPrice);
+  const comparable = units.every((u) => u && u.unit === units[0]?.unit);
+  const cost = (p: StoreProduct, i: number) => (comparable ? units[i]!.value : p.price);
+  return best.reduce<{ p: StoreProduct; cost: number } | null>((winner, p, i) => (!winner || cost(p, i) < winner.cost ? { p, cost: cost(p, i) } : winner), null)?.p ?? null;
 }
 
 @Injectable({
@@ -111,9 +144,17 @@ export class StorePrices {
   request(names: string[]) {
     if (this.chains().length === 0) return;
     const known = this.prices();
-    const fresh = [...new Set(names.map(priceKey))].filter((key) => key.length >= 2 && !known.has(key) && !this.queue.includes(key));
+    const now = Date.now();
+    const stale = (key: string) => {
+      const state = known.get(key);
+      return !state || (state.retryAt !== undefined && state.retryAt <= now);
+    };
+    const fresh = [...new Set(names.map(priceKey))].filter((key) => key.length >= 2 && stale(key) && !this.queue.includes(key));
     if (fresh.length === 0) return;
-    this.update(fresh, { status: 'loading', results: [] });
+    // A retry keeps what the stores that did answer found
+    const next = new Map(known);
+    for (const key of fresh) next.set(key, { status: 'loading', results: known.get(key)?.results ?? [] });
+    this.prices.set(next);
     this.queue.push(...fresh);
     this.drain();
   }
@@ -130,7 +171,10 @@ export class StorePrices {
       const chains = this.chains();
       this.running++;
       this.invoke({ action: 'search', term: key, chains })
-        .then((results) => ({ status: 'done' as const, results }), () => ({ status: 'error' as const, results: [] }))
+        .then(
+          (results): PriceState => ({ status: 'done', results, ...(results.some((r) => r.error) ? { retryAt: Date.now() + RETRY_MS } : {}) }),
+          (): PriceState => ({ status: 'error', results: [], retryAt: Date.now() + RETRY_MS })
+        )
         .then((state) => {
           // Stores changed meanwhile: this answer is for the old ones
           if (chains === this.chains()) this.update([key], state);

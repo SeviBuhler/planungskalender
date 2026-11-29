@@ -69,10 +69,30 @@ describe('Signup', () => {
     expect(supabase.calls).toEqual([]);
   });
 
+  it('asks for the same password twice before asking Supabase', async () => {
+    component.email = 'neu@example.ch';
+    component.password = strongSample;
+    component.repeatPassword = strongSample + 'x';
+    await component.handleSignup();
+    expect(component.errorText()).toBe('Die beiden Passwörter sind nicht gleich.');
+    expect(supabase.calls).toEqual([]);
+  });
+
+  it('shows both password fields as text on request', () => {
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    const types = () => [...el.querySelectorAll<HTMLInputElement>('input[autocomplete=new-password]')].map((i) => i.type);
+    expect(types()).toEqual(['password', 'password']);
+    [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Anzeigen')!.click();
+    fixture.detectChanges();
+    expect(types()).toEqual(['text', 'text']);
+  });
+
   it('explains in German when the address already has an account', async () => {
     supabase.signUpError = { code: 'user_already_exists', message: 'User already registered' };
     component.email = 'da@example.ch';
     component.password = strongSample;
+    component.repeatPassword = strongSample;
     await component.handleSignup();
     expect(component.errorText()).toBe('Für diese E-Mail-Adresse gibt es schon ein Konto. Melde dich an.');
     expect(component.step()).not.toBe('code');
@@ -81,6 +101,7 @@ describe('Signup', () => {
   it('confirms the mail with a code, saves the name and goes to the login', async () => {
     component.email = 'neu@example.ch';
     component.password = strongSample;
+    component.repeatPassword = strongSample;
     component.displayName = ' Dana ';
     await component.handleSignup();
     expect(supabase.calls).toEqual(['signUp:neu@example.ch: Dana ']);
@@ -96,6 +117,7 @@ describe('Signup', () => {
   it('stays on the code step when the code is wrong', async () => {
     component.email = 'neu@example.ch';
     component.password = strongSample;
+    component.repeatPassword = strongSample;
     await component.handleSignup();
     supabase.verifyError = { message: 'invalid' };
     component.code = '000000';
@@ -110,6 +132,7 @@ describe('Signup', () => {
     component.displayName = '  Kim ';
     component.email = 'neu@example.ch';
     component.password = strongSample;
+    component.repeatPassword = strongSample;
     await component.handleSignup();
     expect(component.step()).toBe('form');
     expect(supabase.calls.some((c) => c.startsWith('verify:'))).toBe(false);
@@ -133,6 +156,7 @@ describe('Signup', () => {
     supabase.signUpSession = { user: {} };
     signup.email = 'neu@example.ch';
     signup.password = strongSample;
+    signup.repeatPassword = strongSample;
     await signup.handleSignup();
     expect(navigate).toHaveBeenCalledWith(['/login'], { queryParams: { returnUrl: '/households?code=ABCD1234' } });
   });
