@@ -26,4 +26,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx ng test --watch=false
+        env:
+          TZ: Europe/Zurich # like the users, so the summer-time tests really cross a change
       - run: npx ng build

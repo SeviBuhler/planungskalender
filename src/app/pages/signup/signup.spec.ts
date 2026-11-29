@@ -9,6 +9,7 @@ class FakeSupabase {
   profileUpdates: object[] = [];
   signUpSession: object | null = null;
   verifyError: { message: string } | null = null;
+  signUpError: { code?: string; message: string } | null = null;
 
   async userId() { return 'u1'; }
 
@@ -16,7 +17,7 @@ class FakeSupabase {
     auth: {
       signUp: async (args: { email: string; options: { data: { display_name: string } } }) => {
         this.calls.push(`signUp:${args.email}:${args.options.data.display_name}`);
-        return { data: { session: this.signUpSession }, error: null };
+        return { data: { session: this.signUpSession }, error: this.signUpError };
       },
       verifyOtp: async (args: { token: string; type: string }) => {
         this.calls.push(`verify:${args.type}:${args.token}`);
@@ -66,6 +67,15 @@ describe('Signup', () => {
     await component.handleSignup();
     expect(component.errorText()).toContain('Dem Passwort fehlt noch');
     expect(supabase.calls).toEqual([]);
+  });
+
+  it('explains in German when the address already has an account', async () => {
+    supabase.signUpError = { code: 'user_already_exists', message: 'User already registered' };
+    component.email = 'da@example.ch';
+    component.password = strongSample;
+    await component.handleSignup();
+    expect(component.errorText()).toBe('Für diese E-Mail-Adresse gibt es schon ein Konto. Melde dich an.');
+    expect(component.step()).not.toBe('code');
   });
 
   it('confirms the mail with a code, saves the name and goes to the login', async () => {

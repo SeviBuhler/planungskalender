@@ -24,7 +24,7 @@ export class ConfirmService {
 
 @Component({
   selector: 'app-confirm',
-  host: { '(document:keydown.escape)': 'confirm.question() && confirm.answer(false)' },
+  host: { '(document:keydown.escape)': 'onEscape($event)' },
   template: `
     @if (confirm.question(); as q) {
       <div class="dialog-backdrop dialog-top fixed inset-0 flex items-center justify-center bg-black/40 p-3"
@@ -43,4 +43,11 @@ export class ConfirmService {
 })
 export class ConfirmDialog {
   constructor(public confirm: ConfirmService) {}
+
+  // Marks the key as handled, so a dialog below does not close on the same Escape
+  onEscape(event: Event) {
+    if (!this.confirm.question()) return;
+    event.preventDefault();
+    this.confirm.answer(false);
+  }
 }

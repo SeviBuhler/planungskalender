@@ -52,9 +52,9 @@
                     <h3 class="font-semibold">Wiederherstellungscode</h3>
                     @if (newRecoveryCode(); as code) {
                         <p class="text-sm">Bewahre den neuen Code sicher auf. Nach dem Speichern gilt der alte nicht mehr.</p>
-                        <p class="p-3 rounded-lg bg-white font-mono text-center whitespace-nowrap overflow-x-auto select-all">{{ code }}</p>
+                        <app-recovery-code [code]="code" [(saved)]="recoveryCodeSaved" />
                         <div class="flex flex-wrap gap-2">
-                            <button class="btn-primary" [disabled]="busy()" (click)="saveRecoveryCode()">Neuen Code speichern</button>
+                            <button class="btn-primary" [disabled]="busy() || !recoveryCodeSaved()" (click)="saveRecoveryCode()">Neuen Code speichern</button>
                             <button class="text-sm underline" (click)="newRecoveryCode.set(null)">Abbrechen</button>
                         </div>
                     } @else {

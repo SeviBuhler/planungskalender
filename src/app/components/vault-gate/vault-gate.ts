@@ -4,12 +4,13 @@ import { ConfirmService } from '../confirm/confirm';
 import { Vault } from '../../features/crypto/vault';
 import { generateRecoveryCode, normalizeRecoveryCode } from '../../features/crypto/e2ee';
 import { runBusy } from '../../services/busy';
+import { RecoveryCode } from '../recovery-code/recovery-code';
 
 // Shown while a page waits for the keys: set up encryption once, or unlock a new device
 // with the recovery code
 @Component({
   selector: 'app-vault-gate',
-  imports: [FormsModule],
+  imports: [FormsModule, RecoveryCode],
   template: `
     @if (open()) {
       <div class="dialog-backdrop fixed inset-0 flex items-center justify-center bg-black/40 p-3"
@@ -22,15 +23,7 @@ import { runBusy } from '../../services/busy';
               Mit diesem Code entsperrst du deine Daten auf einem neuen Gerät. Bewahre ihn sicher auf, zum Beispiel im
               Passwort-Manager oder ausgedruckt. <b>Ohne den Code kann niemand deine privaten Daten wiederherstellen, auch der Betreiber nicht.</b>
             </p>
-            <p class="p-3 rounded-lg bg-white font-mono text-base sm:text-lg text-center whitespace-nowrap overflow-x-auto select-all">{{ code }}</p>
-            <div class="flex flex-wrap gap-2">
-              <button class="px-4 py-2 rounded-lg shadow bg-white hover:bg-gray-200" (click)="copy(code)">{{ copied() ? 'Kopiert' : 'Kopieren' }}</button>
-              <button class="px-4 py-2 rounded-lg shadow bg-white hover:bg-gray-200" (click)="download(code)">Als Datei speichern</button>
-            </div>
-            <label class="flex items-start gap-2 text-sm">
-              <input type="checkbox" class="mt-1" [checked]="saved()" (change)="saved.set($any($event.target).checked)" />
-              Ich habe den Code sicher aufbewahrt.
-            </label>
+            <app-recovery-code [code]="code" [(saved)]="saved" />
             <div class="flex flex-wrap justify-end gap-2">
               <button class="btn-ghost" [disabled]="busy()" (click)="newCode.set(null)">Zurück</button>
               <button class="btn-primary"
@@ -74,7 +67,6 @@ export class VaultGate {
   readonly open = computed(() => this.vault.state() === 'setup' || this.vault.state() === 'locked');
   readonly newCode = signal<string | null>(null);
   readonly saved = signal(false);
-  readonly copied = signal(false);
   readonly busy = signal(false);
   readonly errorText = signal('');
   code = '';
@@ -86,7 +78,6 @@ export class VaultGate {
     this.mode = mode;
     this.errorText.set('');
     this.saved.set(false);
-    this.copied.set(false);
     this.newCode.set(generateRecoveryCode());
   }
 
@@ -111,24 +102,6 @@ export class VaultGate {
   async finish(code: string) {
     await this.run(() => (this.mode === 'reset' ? this.vault.reset(code) : this.vault.setup(code)));
     if (!this.errorText()) this.newCode.set(null);
-  }
-
-  async copy(code: string) {
-    try {
-      await navigator.clipboard.writeText(code);
-      this.copied.set(true);
-    } catch {
-      this.errorText.set('Kopieren ging nicht. Markiere den Code und kopiere ihn von Hand.');
-    }
-  }
-
-  download(code: string) {
-    const text = `ForTwo Wiederherstellungscode\n\n${code}\n\nMit diesem Code entsperrst du deine verschlüsselten ForTwo-Daten auf einem neuen Gerät.\n`;
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
-    link.download = 'ForTwo-Wiederherstellungscode.txt';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
 
   private run(action: () => Promise<void>) {

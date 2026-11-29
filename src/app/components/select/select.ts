@@ -79,6 +79,10 @@ export class Select {
         else this.toggle();
         return;
       case 'Escape':
+        // Marks the key as handled, so the dialog around the list stays open
+        if (this.open()) event.preventDefault();
+        this.open.set(false);
+        return;
       case 'Tab':
         this.open.set(false);
     }

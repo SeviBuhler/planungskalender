@@ -62,6 +62,20 @@ describe('Select', () => {
     expect(fixture.componentInstance.value()).toBe('b');
   });
 
+  it('keeps Escape for itself while the list is open, so a dialog around it stays', async () => {
+    const { button, render } = await setup();
+    const escape = () => {
+      const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, bubbles: true });
+      button.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    await render();
+    expect(escape()).toBe(true);
+    await render();
+    expect(escape()).toBe(false); // closed: the dialog may handle the next Escape
+  });
+
   it('closes on a click outside', async () => {
     const { el, button, render } = await setup();
     button.click();

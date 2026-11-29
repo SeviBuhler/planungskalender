@@ -117,7 +117,7 @@ export class CalendarStore {
   // database transaction: if creating fails, nothing is deleted either. The creator is entered as
   // participant by the database, the other chosen participants come with each event.
   async replace(remove: EventRemoval | null, inputs: EventInput[]): Promise<void> {
-    await this.vault.ready();
+    await this.vault.ready(true);
     const events = await Promise.all(
       inputs.map(async (input) => ({ ...(await toRow(input, this.vault)), participants: [...new Set(input.participants ?? [])] }))
     );
@@ -134,7 +134,7 @@ export class CalendarStore {
   async importEvents(events: ImportedEvent[], householdId: string | null, onProgress?: (done: number) => void): Promise<void> {
     const owner = await this.userId();
     if (!owner) throw new Error('Nicht angemeldet');
-    await this.vault.ready();
+    await this.vault.ready(true);
     const seriesIds = new Map<string, string>();
     for (const key of new Set(events.map((e) => e.seriesKey).filter((k): k is string => k !== null))) {
       seriesIds.set(key, await seriesUuid(`${owner}|${key}`));
@@ -168,7 +168,7 @@ export class CalendarStore {
 
   // Participants are only passed (and changed) when the creator saves the event
   async update(id: string, input: EventInput): Promise<void> {
-    await this.vault.ready();
+    await this.vault.ready(true);
     const { error } = await this.supabase.client.from('calendar_events').update(await toRow(input, this.vault)).eq('id', id);
     if (error) throw error;
     if (input.participants) await this.setParticipants(id, input.participants);

@@ -1,4 +1,4 @@
-import { Component, OnDestroy, computed, signal } from '@angular/core';
+import { Component, ElementRef, OnDestroy, computed, inject, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -103,6 +103,8 @@ export class Finance implements OnDestroy {
 
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
   private loadToken = 0;
+
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   constructor(private store: BudgetStore, private householdStore: HouseholdStore, private confirm: ConfirmService) {
     this.init();
@@ -336,6 +338,18 @@ export class Finance implements OnDestroy {
   addExpense(oneTime: boolean) {
     const expense = oneTime ? { name: '', amountPerUnit: 0, quantity: 1, oneTime } : { name: '', amountPerUnit: 0, quantity: 1 };
     this.edit((b) => ({ ...b, expenses: [...b.expenses, expense] }));
+  }
+
+  // The + in the header: a new monthly expense, ready to type its name
+  addExpenseFromHeader() {
+    this.showSummary.set(false);
+    this.addExpense(false);
+    setTimeout(() => {
+      const inputs = this.host.nativeElement.querySelectorAll<HTMLInputElement>('[data-expense-name]');
+      const input = inputs[inputs.length - 1];
+      input?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      input?.focus();
+    });
   }
 
   toggleOneTime(index: number) {

@@ -36,6 +36,13 @@ export function fromInputs(date: string, time: string): Date {
   return new Date(y, m - 1, d, h, min);
 }
 
+// Date and time of the inputs as milliseconds of a clock without summer time; NaN when incomplete
+function wallClock(date: string, time: string): number {
+  const [y, m, d] = (date || '').split('-').map(Number);
+  const [h, min] = (time || '00:00').split(':').map(Number);
+  return date ? Date.UTC(y, m - 1, d, h, min) : NaN;
+}
+
 // A new event of one hour from `from`
 export function newEventForm(from: Date, userId: string | null): EventForm {
   const to = new Date(from.getTime() + 60 * 60 * 1000);
@@ -85,7 +92,30 @@ export function editEventForm(event: CalendarEvent): EventForm {
 export function patchEventForm(form: EventForm, changes: Partial<EventForm>): EventForm {
   // The reminder choices differ between timed and all-day events
   if (changes.allDay !== undefined && changes.allDay !== form.allDay) changes = { ...changes, reminder: '' };
+  // A new start moves the end along, so the event keeps its length
+  const startMoved = (changes.startDate !== undefined && changes.startDate !== form.startDate) || (changes.startTime !== undefined && changes.startTime !== form.startTime);
+  if (startMoved && changes.endDate === undefined && changes.endTime === undefined) {
+    // Counted on the wall clock (as UTC), so a change to summer time does not cost an hour or a day
+    const oldStart = wallClock(form.startDate, form.startTime);
+    const oldEnd = wallClock(form.endDate, form.endTime);
+    const newStart = wallClock(changes.startDate ?? form.startDate, changes.startTime ?? form.startTime);
+    if (!isNaN(oldStart) && !isNaN(oldEnd) && !isNaN(newStart) && oldEnd >= oldStart) {
+      const end = new Date(newStart + (oldEnd - oldStart));
+      changes = {
+        ...changes,
+        endDate: `${end.getUTCFullYear()}-${pad(end.getUTCMonth() + 1)}-${pad(end.getUTCDate())}`,
+        endTime: `${pad(end.getUTCHours())}:${pad(end.getUTCMinutes())}`,
+      };
+    }
+  }
   return { ...form, ...changes };
+}
+
+// Whether the user changed anything since the form was opened
+export function formChanged(form: EventForm, opened: EventForm): boolean {
+  // The order of the participants does not matter
+  const comparable = ({ original: _, ...rest }: EventForm) => JSON.stringify({ ...rest, participants: [...rest.participants].sort() });
+  return comparable(form) !== comparable(opened);
 }
 
 // A new birthday is all-day and repeats every year

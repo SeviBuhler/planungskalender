@@ -1,13 +1,14 @@
 import { Component, OnInit, signal } from '@angular/core';
 import { Supabase } from '../../services/supabase';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
-import { RouterLink } from '@angular/router'
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Passkeys } from '../../features/auth/passkeys';
 import { readCodeFromClipboard } from '../../features/auth/paste-code';
 import { errorMessage } from '../../services/error-message';
 import { runBusy } from '../../services/busy';
 import { readSetting, writeSetting } from '../../services/local-setting';
+import { AuthErrorLike, authErrorText, codeCheckText, isWrongLogin } from '../../features/auth/auth-error';
+import { safeReturnUrl } from '../../features/auth/return-url';
 
 type Step = 'credentials' | 'code' | 'totp' | 'offer-passkey';
 
@@ -17,6 +18,9 @@ type CodePurpose = 'second-factor' | 'forgot-password' | 'confirm-email';
 // When the user said "later" to a passkey on this device; asked again after 30 days
 const PASSKEY_DECLINED_KEY = 'fortwo.passkeyDeclinedAt';
 const PASSKEY_ASK_AGAIN_MS = 30 * 86400 * 1000;
+// A mail code for the second step is sent by itself at most once a minute
+const LAST_CODE_KEY = 'fortwo.lastMailCode';
+const CODE_AGAIN_MS = 60 * 1000;
 
 @Component({
   selector: 'app-login',
@@ -36,7 +40,12 @@ export class Login implements OnInit {
   // "Forgot password": after the login go to the password change
   private forgotPassword = false;
 
-  constructor(public supabase: Supabase, private router: Router, private passkeys: Passkeys) {}
+  // The page the auth guard sent the user away from
+  private readonly target: string;
+
+  constructor(public supabase: Supabase, private router: Router, private passkeys: Passkeys, route: ActivatedRoute) {
+    this.target = safeReturnUrl(route.snapshot.queryParamMap.get('returnUrl'));
+  }
 
   async ngOnInit() {
     this.passkeySupported.set(await this.passkeys.supported());
@@ -50,7 +59,7 @@ export class Login implements OnInit {
   async handlePasskey() {
     await this.run(async () => {
       await this.passkeys.signIn();
-      this.router.navigate(['/calendar']);
+      this.router.navigateByUrl(this.target);
     });
   }
 
@@ -67,7 +76,8 @@ export class Login implements OnInit {
         this.showCode('confirm-email');
         return;
       }
-      if (result.error) throw new Error('E-Mail oder Passwort ist falsch.');
+      if (result.error && isWrongLogin(result.error)) throw new Error('E-Mail oder Passwort ist falsch.');
+      if (result.error) throw new Error(authErrorText(result.error, 'Die Anmeldung hat nicht geklappt'));
       await this.continueLogin();
     });
   }
@@ -81,7 +91,9 @@ export class Login implements OnInit {
       this.code = '';
       this.step.set('totp');
     } else if (state === 'mail-code') {
-      await this.sendCode('second-factor');
+      // Reloading the page within a minute keeps the code that was just sent
+      if (recentCode(this.email)) this.showCode('second-factor');
+      else await this.sendCode('second-factor');
     }
   }
 
@@ -95,6 +107,7 @@ export class Login implements OnInit {
         options: { shouldCreateUser: false }
       });
       if (error) throw new Error(codeError(error));
+      if (purpose === 'second-factor') writeSetting(LAST_CODE_KEY, JSON.stringify({ email: this.email, at: Date.now() }));
     }
     this.showCode(purpose);
   }
@@ -136,7 +149,8 @@ export class Login implements OnInit {
         token: this.code.replace(/\s/g, ''),
         type: this.codePurpose() === 'confirm-email' ? 'signup' : 'email'
       });
-      if (result.error) throw new Error('Der Code stimmt nicht oder ist abgelaufen.');
+      if (result.error) throw new Error(codeCheckText(result.error, 'Der Code stimmt nicht oder ist abgelaufen.'));
+      writeSetting(LAST_CODE_KEY, null); // used: a new login needs a new code
       await this.continueLogin();
     });
   }
@@ -147,7 +161,7 @@ export class Login implements OnInit {
       const factor = factors?.totp[0];
       if (error || !factor) throw new Error('Die Authenticator-App ist für dieses Konto nicht eingerichtet.');
       const result = await this.supabase.client.auth.mfa.challengeAndVerify({ factorId: factor.id, code: this.code.replace(/\s/g, '') });
-      if (result.error) throw new Error('Der Code stimmt nicht. Nimm den aktuellen Code aus der App.');
+      if (result.error) throw new Error(codeCheckText(result.error, 'Der Code stimmt nicht. Nimm den aktuellen Code aus der App.'));
       this.finish();
     });
   }
@@ -159,7 +173,7 @@ export class Login implements OnInit {
     } else if (this.passkeySupported() && !this.passkeys.registeredHere && !passkeyDeclined()) {
       this.step.set('offer-passkey');
     } else {
-      this.router.navigate(['/calendar']);
+      this.router.navigateByUrl(this.target);
     }
   }
 
@@ -170,17 +184,18 @@ export class Login implements OnInit {
       } catch (error) {
         throw new Error(`Der Passkey konnte nicht eingerichtet werden (${errorMessage(error)}). Du kannst es später in den Optionen nochmals versuchen.`);
       }
-      this.router.navigate(['/calendar']);
+      this.router.navigateByUrl(this.target);
     });
   }
 
   skipPasskey() {
     writeSetting(PASSKEY_DECLINED_KEY, String(Date.now()));
-    this.router.navigate(['/calendar']);
+    this.router.navigateByUrl(this.target);
   }
 
   async backToStart() {
     await this.supabase.client.auth.signOut({ scope: 'local' });
+    writeSetting(LAST_CODE_KEY, null);
     this.password = '';
     this.forgotPassword = false;
     this.errorText.set('');
@@ -196,8 +211,16 @@ function passkeyDeclined(): boolean {
   return Date.now() - Number(readSetting(PASSKEY_DECLINED_KEY) ?? 0) < PASSKEY_ASK_AGAIN_MS;
 }
 
-function codeError(error: { message: string; status?: number; name: string }): string {
-  return /rate|seconds|security purposes/i.test(error.message)
-    ? 'Zu viele Codes angefordert. Warte kurz und versuch es nochmals.'
-    : `Der Code konnte nicht gesendet werden (${error.status ?? ''} ${error.name}: ${error.message}).`;
+function codeError(error: AuthErrorLike): string {
+  return authErrorText(error, 'Der Code konnte nicht gesendet werden');
+}
+
+// The last mail code for the second step, so opening the login again does not send a new one each time
+function recentCode(email: string): boolean {
+  try {
+    const last = JSON.parse(readSetting(LAST_CODE_KEY) ?? 'null') as { email: string; at: number } | null;
+    return !!last && last.email === email && Date.now() - last.at < CODE_AGAIN_MS;
+  } catch {
+    return false;
+  }
 }

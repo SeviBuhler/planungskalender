@@ -147,6 +147,7 @@ export class Shopping implements OnDestroy {
   editName = '';
   editQuantity = '';
   private readonly editInput = viewChild<ElementRef<HTMLInputElement>>('editInput');
+  private readonly newItemInput = viewChild<ElementRef<HTMLInputElement>>('newItemInput');
 
   private unsubscribe: (() => void) | undefined;
   private reloadTimer: ReturnType<typeof setTimeout> | undefined;
@@ -246,6 +247,17 @@ export class Shopping implements OnDestroy {
     const token = ++this.loadToken;
     const items = await this.store.listItems(list.id);
     if (token === this.loadToken) this.items.set(items); // a newer load or list replaced this one meanwhile
+  }
+
+  // The + in the header: the most common action, adding an item
+  focusNewItem() {
+    if (this.dealsOpen()) this.showDeals(false);
+    // After rendering: on phones the field is hidden while the offers are open
+    setTimeout(() => {
+      const input = this.newItemInput()?.nativeElement;
+      input?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      input?.focus();
+    });
   }
 
   openNewList() {

@@ -156,6 +156,26 @@ describe('Shopping', () => {
     expect(store.listeners.has(component.list()!.id)).toBe(true);
   });
 
+  it('jumps to the new item field from the + in the header, closing the offers', async () => {
+    await create();
+    component.listName = 'Wocheneinkauf';
+    await component.createList();
+    component.showDeals(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    component.focusNewItem();
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(component.dealsOpen()).toBe(false);
+    const input = fixture.nativeElement.querySelector('input[name=newName]') as HTMLInputElement | null;
+    expect(input).toBeTruthy();
+    expect(scroll).toHaveBeenCalled();
+    expect(document.activeElement).toBe(input);
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+
   it('shares a list only with households that use the shopping module', async () => {
     households.households = [
       { id: 'h1', name: 'WG', inviteCode: 'A', memberCount: 2, modules: ['shopping'] },

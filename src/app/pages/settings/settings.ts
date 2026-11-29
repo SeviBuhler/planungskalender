@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { PasskeyListItem } from '@supabase/supabase-js';
 import { PageHeader } from '../../components/page-header/page-header';
+import { RecoveryCode } from '../../components/recovery-code/recovery-code';
 import { ConfirmService } from '../../components/confirm/confirm';
 import { Passkeys } from '../../features/auth/passkeys';
 import { PASSWORD_RULE_TEXT, passwordRuleError } from '../../features/auth/password-rule';
@@ -27,7 +28,7 @@ interface TotpSetup {
 // side of the phone bar in landscape
 @Component({
   selector: 'app-settings',
-  imports: [PageHeader, FormsModule],
+  imports: [PageHeader, FormsModule, RecoveryCode],
   templateUrl: './settings.html',
 })
 export class Settings implements OnInit {
@@ -69,6 +70,7 @@ export class Settings implements OnInit {
 
   // Encryption
   readonly newRecoveryCode = signal<string | null>(null);
+  readonly recoveryCodeSaved = signal(false);
   readonly cryptoMessage = signal('');
   readonly cryptoError = signal('');
 
@@ -101,7 +103,7 @@ export class Settings implements OnInit {
   async unlockVault() {
     this.cryptoError.set('');
     try {
-      await this.vault.ready();
+      await this.vault.ready(true);
     } catch (error) {
       this.cryptoError.set(errorMessage(error));
     }
@@ -123,6 +125,7 @@ export class Settings implements OnInit {
 
   startRecoveryCode() {
     this.cryptoMessage.set('');
+    this.recoveryCodeSaved.set(false);
     this.newRecoveryCode.set(generateRecoveryCode());
   }
 

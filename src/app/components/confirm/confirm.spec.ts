@@ -29,4 +29,19 @@ describe('ConfirmDialog', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(await second).toBe(false);
   });
+
+  it('marks the Escape it answers as handled and leaves other Escapes alone', async () => {
+    const fixture = TestBed.createComponent(ConfirmDialog);
+    const service = TestBed.inject(ConfirmService);
+    fixture.detectChanges();
+    const idle = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    document.dispatchEvent(idle);
+    expect(idle.defaultPrevented).toBe(false);
+
+    const answer = service.ask('Frage?');
+    const handled = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    document.dispatchEvent(handled);
+    expect(handled.defaultPrevented).toBe(true);
+    expect(await answer).toBe(false);
+  });
 });
