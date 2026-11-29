@@ -1,0 +1,93 @@
+@let f = form();
+<h2 class="font-semibold text-xl flex items-center gap-2">
+    @if (f.category === 'birthday') {
+        <app-birthday-icon />{{ f.original ? 'Geburtstag bearbeiten' : 'Neuer Geburtstag' }}
+    } @else {
+        {{ f.original ? 'Termin bearbeiten' : 'Neuer Termin' }}
+    }
+</h2>
+<input class="p-2 rounded bg-white" [ngModel]="f.title" (ngModelChange)="patch.emit({ title: $event })" placeholder="Titel" aria-label="Titel" />
+<label class="flex items-center gap-2 text-sm"><input type="checkbox" [ngModel]="f.allDay" (ngModelChange)="patch.emit({ allDay: $event })" /> Ganztägig</label>
+<div class="grid grid-cols-2 gap-2 text-sm">
+    <label class="flex flex-col">Beginn
+        <input class="mt-1 p-2 rounded bg-white" type="date" [ngModel]="f.startDate" (ngModelChange)="patch.emit({ startDate: $event })" />
+    </label>
+    @if (!f.allDay) {
+        <label class="flex flex-col">Zeit
+            <input class="mt-1 p-2 rounded bg-white" type="time" [ngModel]="f.startTime" (ngModelChange)="patch.emit({ startTime: $event })" />
+        </label>
+    } @else { <span></span> }
+    <label class="flex flex-col">Ende
+        <input class="mt-1 p-2 rounded bg-white" type="date" [ngModel]="f.endDate" (ngModelChange)="patch.emit({ endDate: $event })" />
+    </label>
+    @if (!f.allDay) {
+        <label class="flex flex-col">Zeit
+            <input class="mt-1 p-2 rounded bg-white" type="time" [ngModel]="f.endTime" (ngModelChange)="patch.emit({ endTime: $event })" />
+        </label>
+    }
+</div>
+@if (f.original?.seriesId) {
+    <div class="flex flex-col gap-1 text-sm">Wiederkehrender Termin: Änderung gilt für
+        <app-select ariaLabel="Änderung gilt für" [options]="scopeOptions" [value]="f.scope" (valueChange)="patch.emit({ scope: $any($event) })" />
+    </div>
+}
+@if (showsRecurrence()) {
+    <div class="grid grid-cols-2 gap-2 text-sm">
+        <div class="flex flex-col gap-1">Wiederholen
+            <app-select ariaLabel="Wiederholen" [options]="recurrenceOptions" [value]="f.recurrence" (valueChange)="recurrenceChange.emit($any($event))" />
+        </div>
+        @if (f.recurrence !== 'none') {
+            <label class="flex flex-col">Bis
+                <input class="mt-1 p-2 rounded bg-white" type="date" [ngModel]="f.recurrenceUntil" (ngModelChange)="patch.emit({ recurrenceUntil: $event })" />
+            </label>
+        }
+    </div>
+}
+<div class="flex flex-col gap-1 text-sm">Erinnerung
+    <app-select ariaLabel="Erinnerung" [options]="f.allDay ? allDayReminderOptions : reminderOptions" [value]="f.reminder" (valueChange)="patch.emit({ reminder: $event })" />
+</div>
+<div class="flex flex-col gap-1 text-sm">Kategorie
+    <app-select ariaLabel="Kategorie" [options]="categoryOptions" [value]="f.category" (valueChange)="categoryChange.emit($any($event))" />
+</div>
+@if (f.category === 'birthday') {
+    <label class="flex flex-col gap-1 text-sm">Geburtsjahr (optional)
+        <input class="p-2 rounded bg-white" type="number" inputmode="numeric" min="1900" placeholder="z.B. 1996" [ngModel]="f.birthYear" (ngModelChange)="patch.emit({ birthYear: $event ?? '' })" />
+        <span class="text-xs opacity-60">Dann steht im Kalender, wie alt die Person wird.</span>
+    </label>
+}
+<div class="flex flex-col gap-1 text-sm">Wer sieht den Termin?
+    <app-select ariaLabel="Wer sieht den Termin?" [options]="visibilityOptions()" [value]="f.householdChoice" (valueChange)="patch.emit({ householdChoice: $event })" />
+</div>
+@if (members().length) {
+    <div class="flex flex-col gap-1 text-sm">Teilnehmende
+        <div class="flex flex-wrap gap-1.5" role="group" aria-label="Teilnehmende">
+            @for (m of members(); track m.id) {
+                @let creator = m.id === creatorId();
+                @let chosen = creator || f.participants.includes(m.id);
+                <button type="button" class="px-3 py-1 rounded-full text-sm transition-colors disabled:cursor-default"
+                        [class]="chosen ? 'bg-indigo-600 text-white' : 'bg-white text-indigo-800 hover:bg-fuchsia-100'"
+                        [class.opacity-80]="creator" [attr.aria-pressed]="chosen"
+                        [disabled]="creator || !canEditParticipants()" (click)="participantToggle.emit(m.id)"
+                        [title]="creator ? 'Erstellt den Termin, nimmt immer teil' : ''">
+                    {{ chosen ? '✓ ' : '' }}{{ m.name }}@if (creator) {<span class="opacity-70"> · Ersteller</span>}
+                </button>
+            }
+        </div>
+        <span class="text-xs opacity-60">
+            @if (!canEditParticipants()) { Nur wer den Termin erstellt hat, kann die Teilnehmenden ändern. }
+            @else { Wer nicht teilnimmt, sieht den Termin nur als Info und bekommt keine Erinnerung. }
+        </span>
+    </div>
+}
+<textarea class="p-2 rounded bg-white" rows="3" [ngModel]="f.description" (ngModelChange)="patch.emit({ description: $event })" placeholder="Beschreibung (optional)" aria-label="Beschreibung"></textarea>
+@if (errorText()) {
+    <p class="p-2 rounded bg-red-200 text-red-900 text-sm">{{ errorText() }}</p>
+}
+<!-- Stays at the bottom of the card while the fields scroll, so Speichern is always reachable -->
+<div class="sticky -bottom-4 -mx-4 -mb-4 px-4 pt-3 pb-4 flex flex-wrap gap-2 justify-end bg-gray-100 border-t border-gray-300 shadow-[0_-6px_12px_-8px_rgba(37,19,77,0.35)]">
+    @if (f.original) {
+        <button class="mr-auto px-4 py-2 rounded-lg text-red-700 hover:bg-red-100 disabled:opacity-60" [disabled]="saving()" (click)="remove.emit()">Löschen</button>
+    }
+    <button class="px-4 py-2 rounded-lg hover:bg-gray-300" (click)="cancel.emit()">Abbrechen</button>
+    <button class="px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white disabled:opacity-60" [disabled]="saving()" (click)="save.emit()">{{ saving() ? 'Speichert …' : 'Speichern' }}</button>
+</div>

@@ -7,6 +7,7 @@ import { CalendarEvent } from '../../features/calendar/calendar-layout';
 import { CalendarStore, EventInput, EventRemoval } from '../../features/calendar/calendar-store';
 import { Household, HouseholdStore } from '../../features/households/household-store';
 import { ConfirmService } from '../../components/confirm/confirm';
+import { canEditParticipants, showsRecurrence } from '../../features/calendar/event-form';
 
 class FakeCalendarStore {
   events: CalendarEvent[] = [];
@@ -246,7 +247,7 @@ describe('Calendar', () => {
 
     component.editEvent(shared);
     const f = component.form()!;
-    expect(component.canEditParticipants(f)).toBe(false);
+    expect(canEditParticipants(f, component.userId())).toBe(false);
     component.toggleParticipant(f, 'me');
     expect(component.form()!.participants).toEqual(['u2']);
     component.patchForm({ title: 'Yoga am Abend' });
@@ -350,7 +351,7 @@ describe('Calendar', () => {
   it('changes a single occurrence and keeps it in the series', async () => {
     const series = await createSeries();
     component.editEvent(series()[1]);
-    expect(component.showRecurrence(component.form()!)).toBe(false);
+    expect(showsRecurrence(component.form()!)).toBe(false);
     component.patchForm({ title: 'Yoga (Halle 2)', startTime: '19:00', endTime: '20:00' });
     await component.saveEvent();
 

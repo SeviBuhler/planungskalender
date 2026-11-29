@@ -2,7 +2,8 @@ import { Component, ElementRef, inject, input, output, signal } from '@angular/c
 import { CalendarView } from '../../features/calendar/calendar-layout';
 import { GLASS } from '../page-header/page-header';
 
-const VIEWS: { view: CalendarView; label: string; icon: string }[] = [
+// Also used by the view buttons above the calendar on larger screens
+export const VIEWS: { view: CalendarView; label: string; icon: string }[] = [
   { view: 'year', label: 'Jahr', icon: 'M4 4h4v4H4zM10 4h4v4h-4zM16 4h4v4h-4zM4 10h4v4H4zM10 10h4v4h-4zM16 10h4v4h-4zM4 16h4v4H4zM10 16h4v4h-4zM16 16h4v4h-4z' },
   { view: 'month', label: 'Monat', icon: 'M6 4.5h12A2.5 2.5 0 0 1 20.5 7v11a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 18V7A2.5 2.5 0 0 1 6 4.5zM3.5 9h17M9.2 9v11.5M14.8 9v11.5M3.5 14.7h17' },
   { view: 'week', label: 'Woche', icon: 'M6 4.5h12A2.5 2.5 0 0 1 20.5 7v11a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 18V7A2.5 2.5 0 0 1 6 4.5zM3.5 9h17M9.2 9v11.5M14.8 9v11.5' },

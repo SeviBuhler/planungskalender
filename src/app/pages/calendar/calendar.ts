@@ -1,11 +1,9 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { Supabase } from '../../services/supabase';
 import {
   CalendarEvent,
   CalendarView,
   Category,
-  PositionedEvent,
   Recurrence,
   addDays,
   buildMonthGrid,
@@ -19,19 +17,31 @@ import {
   startOfWeek,
   visibleRange,
 } from '../../features/calendar/calendar-layout';
-import { CalendarStore, EventInput } from '../../features/calendar/calendar-store';
-import { ALL_DAY_REMINDERS, CATEGORIES, REMINDERS, DEFAULT_DOT, DEFAULT_TILE, MAX_OCCURRENCES, RECURRENCES, occurrences } from '../../features/calendar/recurrence';
+import { CalendarStore } from '../../features/calendar/calendar-store';
+import {
+  EventForm,
+  editEventForm,
+  newEventForm,
+  patchEventForm,
+  prepareSave,
+  toggleParticipant,
+  withCategory,
+  withRecurrence,
+} from '../../features/calendar/event-form';
+import { age, dotClass, isBirthday, isInfo, isShort, tileClass, timeLabel } from '../../features/calendar/event-style';
 import { Household, HouseholdMember, HouseholdStore } from '../../features/households/household-store';
 import { Vault } from '../../features/crypto/vault';
 import { ConfirmService } from '../../components/confirm/confirm';
-import { Select, SelectOption } from '../../components/select/select';
+import { SelectOption } from '../../components/select/select';
 import { SubscribeDialog } from './subscribe-dialog';
 import { ReminderDialog } from './reminder-dialog';
 import { ImportDialog } from './import-dialog';
+import { EventFormDialog } from './event-form-dialog';
+import { EventLabel } from './event-label';
+import { SwipeTrack } from './swipe-track';
 import { GLASS, PHONE_MENU_ITEM, PageHeader } from '../../components/page-header/page-header';
-import { ViewPicker } from '../../components/view-picker/view-picker';
+import { VIEWS as VIEW_OPTIONS, ViewPicker } from '../../components/view-picker/view-picker';
 import { ScrollToHour } from './scroll-to-hour';
-import { BirthdayIcon } from '../../components/birthday-icon/birthday-icon';
 import { errorMessage } from '../../services/error-message';
 
 const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
@@ -41,6 +51,7 @@ const COMPACT_DAYS = 3;
 // Last chosen view, kept across module changes and app restarts
 const VIEW_KEY = 'fortwo.calendarView';
 const VIEWS: CalendarView[] = ['year', 'month', 'week', 'day'];
+const MAX_TILES = 3;
 
 function savedView(): CalendarView {
   try {
@@ -49,41 +60,6 @@ function savedView(): CalendarView {
   } catch {
     return 'month'; // private mode
   }
-}
-const SWIPE_MIN_PX = 60;
-const FLICK_MIN_PX = 20;
-const FLICK_MIN_SPEED = 0.4; // px per ms
-const MAX_TILES = 3;
-// A new birthday repeats every year for this long, practically for good
-const BIRTHDAY_YEARS = 50;
-
-interface EventForm {
-  original: CalendarEvent | null; // the event being edited
-  title: string;
-  description: string;
-  allDay: boolean;
-  startDate: string;
-  startTime: string;
-  endDate: string;
-  endTime: string;
-  householdChoice: string; // 'private' or a household id
-  category: Category | '';
-  reminder: string; // minutes before the start, '' = none
-  recurrence: Recurrence | 'none';
-  recurrenceUntil: string;
-  scope: 'one' | 'following'; // which occurrences of a series a change applies to
-  birthYear: string; // birthdays only, '' = unknown
-  participants: string[]; // user ids, always including the creator
-}
-
-const pad = (n: number) => String(n).padStart(2, '0');
-const dateInput = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const timeInput = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-
-function fromInputs(date: string, time: string): Date {
-  const [y, m, d] = date.split('-').map(Number);
-  const [h, min] = (time || '00:00').split(':').map(Number);
-  return new Date(y, m - 1, d, h, min);
 }
 
 function monthsOfYear(year: number) {
@@ -109,7 +85,7 @@ function rangeTitle(first: Date, last: Date): string {
 
 @Component({
   selector: 'app-calendar',
-  imports: [PageHeader, ViewPicker, FormsModule, Select, SubscribeDialog, ReminderDialog, ImportDialog, ScrollToHour, BirthdayIcon],
+  imports: [PageHeader, ViewPicker, SubscribeDialog, ReminderDialog, ImportDialog, EventFormDialog, EventLabel, ScrollToHour],
   templateUrl: './calendar.html',
   styleUrl: './calendar.css',
 })
@@ -117,26 +93,14 @@ export class Calendar {
   readonly weekdays = WEEKDAYS;
   readonly hours = Array.from({ length: 24 }, (_, i) => i);
   readonly maxTiles = MAX_TILES;
-  readonly scopeOptions: SelectOption[] = [
-    { value: 'one', label: 'Nur diesen Termin' },
-    { value: 'following', label: 'Diesen und alle folgenden' },
-  ];
-  readonly recurrenceOptions: SelectOption[] = [
-    { value: 'none', label: 'Nie' },
-    ...RECURRENCES.map((r) => ({ value: r.id, label: r.label })),
-  ];
-  readonly reminderOptions: SelectOption[] = [
-    { value: '', label: 'Keine' },
-    ...REMINDERS.map((r) => ({ value: String(r.minutes), label: r.label })),
-  ];
-  readonly allDayReminderOptions: SelectOption[] = [
-    { value: '', label: 'Keine' },
-    ...ALL_DAY_REMINDERS.map((r) => ({ value: String(r.minutes), label: r.label })),
-  ];
-  readonly categoryOptions: SelectOption[] = [
-    { value: '', label: 'Keine' },
-    ...CATEGORIES.map((c) => ({ value: c.id, label: c.label })),
-  ];
+  readonly viewOptions = VIEW_OPTIONS;
+
+  // How events look, used by the template
+  readonly tileClass = tileClass;
+  readonly timeLabel = timeLabel;
+  readonly isShort = isShort;
+  readonly isBirthday = isBirthday;
+  readonly age = age;
 
   readonly view = signal<CalendarView>(savedView());
   readonly date = signal(startOfDay(new Date()));
@@ -154,14 +118,14 @@ export class Calendar {
   readonly userId = signal<string | null>(null);
   // Members of each own household, for the participant chips
   readonly members = signal<Map<string, HouseholdMember[]>>(new Map());
-  // Swipe carousel: previous, current and next page sit side by side and the track follows the
-  // pointer. Changing the page moves the track by one page width (-100% shows the current page).
-  readonly dragX = signal(0);
-  readonly dragging = signal(false);
-  readonly trackShift = signal(0); // extra percent, used to start the slide from where the old page is
-  readonly trackAnimated = signal(true);
-  readonly trackTransform = computed(() => `translateX(calc(${this.trackShift() - 100}% + ${this.dragX()}px))`);
+
+  readonly swipe = new SwipeTrack((direction) => this.slide(direction));
+  readonly dragX = this.swipe.dragX;
+  readonly dragging = this.swipe.dragging;
+  readonly trackAnimated = this.swipe.animated;
+  readonly trackTransform = this.swipe.transform;
   readonly fadeClass = signal('');
+
   readonly form = signal<EventForm | null>(null);
   // While saving or deleting: the buttons are locked so a double tap does not save twice
   readonly saving = signal(false);
@@ -222,11 +186,10 @@ export class Calendar {
       ...day,
       weekday: WEEKDAYS[i],
       selected: isSameDay(day.date, this.date()),
-      dots: eventsOnDay(events, day.date).slice(0, 4).map((e) => this.dotClass(e)),
+      dots: eventsOnDay(events, day.date).slice(0, 4).map(dotClass),
     }));
   });
 
-  readonly monthDays = computed(() => buildMonthGrid(this.date().getFullYear(), this.date().getMonth()));
   readonly yearMonths = computed(() => monthsOfYear(this.date().getFullYear()));
   readonly dayEvents = computed(() => eventsOnDay(this.visibleEvents(), this.date()));
   readonly allDayEvents = computed(() => this.dayEvents().filter((e) => e.allDay));
@@ -241,7 +204,8 @@ export class Calendar {
       return {
         offset,
         key: `${view}:${weekLength}:${date.getTime()}`,
-        monthDays: view === 'month' ? buildMonthGrid(date.getFullYear(), date.getMonth()) : [],
+        // Each month cell gets its events once, not on every check of the template
+        monthDays: view === 'month' ? buildMonthGrid(date.getFullYear(), date.getMonth()).map((day) => ({ ...day, events: eventsOnDay(events, day.date) })) : [],
         yearMonths: view === 'year' ? monthsOfYear(date.getFullYear()) : [],
         weekDays: view === 'week' ? buildWeek(date, weekLength).map((day) => ({
           ...day,
@@ -260,9 +224,6 @@ export class Calendar {
     this.events().filter((e) => e.householdId === null || this.calendarHouseholds().some((h) => h.id === e.householdId))
   );
 
-  private pointerStart: { x: number; y: number } | null = null;
-  private lastMove: { x: number; time: number; speed: number } | null = null;
-  private suppressClick = false;
   private loadToken = 0;
 
   constructor(
@@ -329,66 +290,14 @@ export class Calendar {
     if (imported) this.reload();
   }
 
-  eventsFor(day: Date): CalendarEvent[] {
-    return eventsOnDay(this.visibleEvents(), day);
-  }
-
-  timeLabel(event: CalendarEvent): string {
-    return event.allDay ? 'Ganztägig' : `${timeInput(event.start)}–${timeInput(event.end)}`;
-  }
-
-  /** Timed tiles of 30 min or less are too low for two lines, so they show title and time on one line. */
-  isShort(p: PositionedEvent): boolean {
-    return p.height <= (30 / 1440) * 100 + 0.001;
-  }
-
-  tileClass(event: CalendarEvent): string {
-    return CATEGORIES.find((c) => c.id === event.category)?.tile ?? DEFAULT_TILE;
-  }
-
-  isBirthday(event: CalendarEvent): boolean {
-    return event.category === 'birthday';
-  }
-
-  // The age a person turns on this occurrence, when the birth year is known
-  age(event: CalendarEvent): number | null {
-    if (event.category !== 'birthday' || event.birthYear === null) return null;
-    const age = event.start.getFullYear() - event.birthYear;
-    return age > 0 ? age : null;
-  }
-
-  dotClass(event: CalendarEvent): string {
-    return CATEGORIES.find((c) => c.id === event.category)?.dot ?? DEFAULT_DOT;
-  }
-
-  // Recurrence can be set for new events, single events and "this and following"
-  showRecurrence(f: EventForm): boolean {
-    return !f.original?.seriesId || f.scope === 'following';
-  }
-
   // Shared event the user does not take part in: shown dimmed with the badge "Info"
   isInfo(event: CalendarEvent): boolean {
-    const me = this.userId();
-    return !!event.householdId && !!me && !!event.participants && !event.participants.includes(me);
+    return isInfo(event, this.userId());
   }
 
-  // The creator of the event in the form; for a new event that is the user
-  formCreator(f: EventForm): string | null {
-    return f.original?.ownerId ?? this.userId();
-  }
-
-  canEditParticipants(f: EventForm): boolean {
-    return this.formCreator(f) === this.userId();
-  }
-
-  formMembers(f: EventForm): HouseholdMember[] {
-    return f.householdChoice === 'private' ? [] : this.members().get(f.householdChoice) ?? [];
-  }
-
-  toggleParticipant(f: EventForm, id: string) {
-    if (id === this.formCreator(f) || !this.canEditParticipants(f)) return;
-    const participants = f.participants.includes(id) ? f.participants.filter((p) => p !== id) : [...f.participants, id];
-    this.patchForm({ participants });
+  // Events shown on one day
+  eventsFor(day: Date): CalendarEvent[] {
+    return eventsOnDay(this.visibleEvents(), day);
   }
 
   householdName(event: CalendarEvent): string | null {
@@ -422,22 +331,10 @@ export class Calendar {
   }
 
   // Switches the page right away and lets the track glide from where the old page is shown
-  // (including the distance the finger already dragged) to the new page
   private slide(direction: -1 | 1) {
-    const dragged = this.dragX();
     this.fadeClass.set('');
-    this.trackAnimated.set(false);
     this.date.set(shiftDate(this.date(), this.view(), direction, this.weekLength()));
-    this.trackShift.set(direction * 100);
-    this.dragX.set(dragged);
-    // Two frames: the jump without transition is painted before the glide starts
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        this.trackAnimated.set(true);
-        this.trackShift.set(0);
-        this.dragX.set(0);
-      })
-    );
+    this.swipe.glide(direction);
   }
 
   openMonth(month: number) {
@@ -463,90 +360,30 @@ export class Calendar {
 
   // Swipe on touch screens and drag with the mouse: left = forward, right = back
   onPointerDown(event: PointerEvent) {
-    this.pointerStart = { x: event.clientX, y: event.clientY };
-    this.lastMove = { x: event.clientX, time: event.timeStamp, speed: 0 };
+    this.swipe.down(event);
   }
 
   onPointerMove(event: PointerEvent) {
-    if (!this.pointerStart) return;
-    const dx = event.clientX - this.pointerStart.x;
-    const dy = event.clientY - this.pointerStart.y;
-    if (this.lastMove && event.timeStamp > this.lastMove.time) {
-      const speed = (event.clientX - this.lastMove.x) / (event.timeStamp - this.lastMove.time);
-      this.lastMove = { x: event.clientX, time: event.timeStamp, speed };
-    }
-    if (!this.dragging()) {
-      if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-      this.dragging.set(true);
-      this.trackAnimated.set(false);
-      // Keep receiving moves when the mouse leaves the calendar while dragging
-      (event.target as Element | null)?.setPointerCapture?.(event.pointerId);
-    }
-    this.dragX.set(dx);
+    this.swipe.move(event);
   }
 
   onPointerUp(event: PointerEvent) {
-    if (!this.pointerStart) return;
-    const dx = event.clientX - this.pointerStart.x;
-    const dy = event.clientY - this.pointerStart.y;
-    const speed = this.lastMove?.speed ?? 0;
-    this.pointerStart = null;
-    this.lastMove = null;
-    this.dragging.set(false);
-    const horizontal = Math.abs(dx) >= Math.abs(dy) * 1.5;
-    // A long drag or a quick flick in the same direction changes the page
-    const flick = Math.abs(dx) >= FLICK_MIN_PX && Math.abs(speed) >= FLICK_MIN_SPEED && Math.sign(speed) === Math.sign(dx);
-    if (!horizontal || (Math.abs(dx) < SWIPE_MIN_PX && !flick)) {
-      this.snapBack();
-      return;
-    }
-    // The click that follows the drag must not open a day or an event
-    this.suppressClick = true;
-    setTimeout(() => (this.suppressClick = false));
-    this.dragX.set(dx);
-    if (dx < 0) this.next();
-    else this.previous();
+    this.swipe.up(event);
   }
 
   onPointerCancel() {
-    this.pointerStart = null;
-    this.lastMove = null;
-    this.dragging.set(false);
-    this.snapBack();
-  }
-
-  private snapBack() {
-    this.trackAnimated.set(true);
-    this.dragX.set(0);
+    this.swipe.cancel();
   }
 
   private consumeDrag(): boolean {
-    return this.suppressClick;
+    return this.swipe.suppressClick;
   }
 
   newEvent(start?: Date) {
     if (this.consumeDrag()) return;
     const from = start ?? new Date(this.date().getFullYear(), this.date().getMonth(), this.date().getDate(), 9);
-    const to = new Date(from.getTime() + 60 * 60 * 1000);
     this.errorText.set('');
-    this.form.set({
-      original: null,
-      title: '',
-      description: '',
-      allDay: false,
-      startDate: dateInput(from),
-      startTime: timeInput(from),
-      endDate: dateInput(to),
-      endTime: timeInput(to),
-      householdChoice: 'private',
-      category: '',
-      reminder: '',
-      recurrence: 'none',
-      recurrenceUntil: '',
-      scope: 'one',
-      birthYear: '',
-      participants: this.userId() ? [this.userId()!] : [],
-    });
+    this.form.set(newEventForm(from, this.userId()));
   }
 
   newEventAt(hour: number, day = this.date()) {
@@ -560,63 +397,29 @@ export class Calendar {
       this.errorText.set('Dieser Termin ist verschlüsselt und für dich noch nicht freigegeben. Er wird lesbar, sobald ein anderes Mitglied des Haushalts ForTwo öffnet.');
       return;
     }
-    // All-day events store the day after the last day as end
-    const lastDay = event.allDay ? addDays(event.end, -1) : event.end;
     this.errorText.set('');
-    this.form.set({
-      original: event,
-      title: event.title,
-      description: event.description ?? '',
-      allDay: event.allDay,
-      startDate: dateInput(event.start),
-      startTime: timeInput(event.start),
-      endDate: dateInput(lastDay),
-      endTime: timeInput(event.end),
-      householdChoice: event.householdId ?? 'private',
-      category: event.category ?? '',
-      reminder: event.reminderMinutes === null ? '' : String(event.reminderMinutes),
-      recurrence: event.recurrence ?? 'none',
-      recurrenceUntil: event.recurrenceUntil ?? '',
-      scope: 'one',
-      birthYear: event.birthYear === null ? '' : String(event.birthYear),
-      participants: event.participants ?? [event.ownerId],
-    });
+    this.form.set(editEventForm(event));
   }
 
   patchForm(changes: Partial<EventForm>) {
-    // The reminder choices differ between timed and all-day events
-    if (changes.allDay !== undefined && changes.allDay !== this.form()?.allDay) changes = { ...changes, reminder: '' };
-    this.form.update((f) => (f ? { ...f, ...changes } : f));
+    this.form.update((f) => (f ? patchEventForm(f, changes) : f));
   }
 
-  // A new birthday is all-day and repeats every year
   setCategory(category: Category | '') {
-    const f = this.form();
-    if (!f) return;
-    if (category !== 'birthday' || f.original) {
-      this.patchForm({ category });
-      return;
-    }
-    const start = fromInputs(f.startDate, '00:00');
-    this.patchForm({
-      category,
-      allDay: true,
-      endDate: f.startDate,
-      recurrence: 'yearly',
-      recurrenceUntil: dateInput(new Date(start.getFullYear() + BIRTHDAY_YEARS, start.getMonth(), start.getDate())),
-    });
+    this.form.update((f) => (f ? withCategory(f, category) : f));
   }
 
   setRecurrence(recurrence: Recurrence | 'none') {
-    const f = this.form();
-    if (!f) return;
-    const rule = RECURRENCES.find((r) => r.id === recurrence);
-    let until = f.recurrenceUntil;
-    if (rule && !until) {
-      const start = fromInputs(f.startDate, '00:00');
-      until = dateInput(new Date(start.getFullYear(), start.getMonth() + rule.defaultMonths, start.getDate()));
-    }
-    this.patchForm({ recurrence, recurrenceUntil: until });
+    this.form.update((f) => (f ? withRecurrence(f, recurrence) : f));
+  }
+
+  toggleParticipant(f: EventForm, id: string) {
+    this.form.set(toggleParticipant(f, id, this.userId()));
+  }
+
+  // Members of the household the form's event belongs to, for the participant chips
+  formMembers(f: EventForm): HouseholdMember[] {
+    return f.householdChoice === 'private' ? [] : this.members().get(f.householdChoice) ?? [];
   }
 
   closeForm() {
@@ -627,72 +430,16 @@ export class Calendar {
   async saveEvent() {
     const f = this.form();
     if (!f) return;
-    if (!f.title.trim()) {
-      this.errorText.set('Bitte einen Titel eingeben');
+    const save = prepareSave(f, this.userId(), new Set(this.formMembers(f).map((m) => m.id)));
+    if ('error' in save) {
+      this.errorText.set(save.error);
       return;
     }
-    const start = f.allDay ? fromInputs(f.startDate, '00:00') : fromInputs(f.startDate, f.startTime);
-    const end = f.allDay ? addDays(fromInputs(f.endDate, '00:00'), 1) : fromInputs(f.endDate, f.endTime);
-    if (end < start) {
-      this.errorText.set('Das Ende liegt vor dem Beginn');
-      return;
-    }
-    const birthYear = f.category === 'birthday' && String(f.birthYear).trim() ? Number(f.birthYear) : null;
-    if (birthYear !== null && !(Number.isInteger(birthYear) && birthYear >= 1900 && birthYear <= start.getFullYear())) {
-      this.errorText.set('Bitte ein gültiges Geburtsjahr eingeben, z.B. 1996');
-      return;
-    }
-    const base = {
-      title: f.title.trim(),
-      description: f.description.trim() || null,
-      allDay: f.allDay,
-      householdId: f.householdChoice === 'private' ? null : f.householdChoice,
-      category: f.category || null,
-      reminderMinutes: f.reminder === '' ? null : Number(f.reminder),
-      birthYear,
-    };
-    const original = f.original;
-    // Participants count only in a household; members who left are dropped
-    const memberIds = new Set(this.formMembers(f).map((m) => m.id));
-    const participants = f.participants.filter((id) => id === this.formCreator(f) || memberIds.has(id));
-    const repeat = this.showRecurrence(f) && f.recurrence !== 'none' ? f.recurrence : null;
-    // A single change keeps the occurrence in its series; everything else rebuilds the events
-    const rebuild = !original || (original.seriesId ? f.scope === 'following' : repeat !== null);
-
-    let inputs: EventInput[];
-    if (!rebuild) {
-      inputs = [{
-        ...base, start, end,
-        seriesId: original.seriesId, recurrence: original.recurrence, recurrenceUntil: original.recurrenceUntil,
-        // Only the creator changes participants
-        ...(this.canEditParticipants(f) ? { participants } : {}),
-      }];
-    } else if (repeat) {
-      if (!f.recurrenceUntil || fromInputs(f.recurrenceUntil, '00:00') < startOfDay(start)) {
-        this.errorText.set('Das Wiederholungsende liegt vor dem Beginn');
-        return;
-      }
-      const list = occurrences(start, end, repeat, fromInputs(f.recurrenceUntil, '00:00'));
-      if (!list) {
-        this.errorText.set(`Höchstens ${MAX_OCCURRENCES} Wiederholungen möglich`);
-        return;
-      }
-      const seriesId = original?.seriesId ?? crypto.randomUUID();
-      inputs = list.map((o) => ({ ...base, ...o, seriesId, recurrence: repeat, recurrenceUntil: f.recurrenceUntil, participants }));
-    } else {
-      inputs = [{ ...base, start, end, seriesId: null, recurrence: null, recurrenceUntil: null, participants }];
-    }
-
     if (this.saving()) return;
     this.saving.set(true);
     try {
-      if (!rebuild) {
-        await this.store.update(original!.id, inputs[0]);
-      } else {
-        // Old and new events are swapped in one step, so a failed save loses nothing
-        const remove = original?.seriesId ? { seriesId: original.seriesId, from: original.start } : original ? { id: original.id } : null;
-        await this.store.replace(remove, inputs);
-      }
+      if (save.kind === 'update') await this.store.update(save.id, save.input);
+      else await this.store.replace(save.remove, save.inputs);
       this.closeForm();
       this.saving.set(false); // a form opened while the calendar reloads is ready to use
       await this.reload();
