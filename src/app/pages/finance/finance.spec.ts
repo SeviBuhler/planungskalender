@@ -110,6 +110,14 @@ describe('Finance', () => {
     expect(component.budget()).toEqual({ month: '2026-10', startBalance: 0, carryOverride: null, incomes: [], expenses: [], priorities: [] });
   });
 
+  it('creates a plan only once when the button is tapped twice', async () => {
+    await create();
+    component.planName = 'Mein Budget';
+    await Promise.all([component.createPlan(), component.createPlan()]);
+    expect(store.plans.length).toBe(1);
+    expect(component.busy()).toBe(false);
+  });
+
   it('offers only households that use the finance module', async () => {
     households.households.push(
       { id: 'h1', name: 'Wir zwei', inviteCode: 'A', memberCount: 2, modules: ['finance', 'calendar'] },

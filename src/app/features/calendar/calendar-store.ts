@@ -6,6 +6,9 @@ import { ImportedEvent } from './ics-import';
 
 export type EventInput = Omit<CalendarEvent, 'id' | 'ownerId'>;
 
+// What a save replaces: one event, or the occurrences of a series starting at or after `from`
+export type EventRemoval = { id: string } | { seriesId: string; from: Date };
+
 interface EventRow {
   id: string;
   title: string;
@@ -56,7 +59,6 @@ async function toEvent(row: EventRow, vault: Vault): Promise<CalendarEvent> {
 }
 
 const IMPORT_CHUNK = 500;
-const PARTICIPANT_CHUNK = 500;
 
 // Same text gives the same id, so a second import keeps the occurrences in one series
 async function seriesUuid(text: string): Promise<string> {
@@ -112,20 +114,21 @@ export class CalendarStore {
     return Promise.all((data as EventRow[]).map((row) => toEvent(row, this.vault)));
   }
 
-  // Creates one event or all occurrences of a series in one request. The creator is entered as
-  // participant by the database, the other chosen participants are added here.
-  async create(inputs: EventInput[]): Promise<void> {
+  // Replaces an event, or the occurrences of a series from a date on, with new events in one
+  // database transaction: if creating fails, nothing is deleted either. The creator is entered as
+  // participant by the database, the other chosen participants come with each event.
+  async replace(remove: EventRemoval | null, inputs: EventInput[]): Promise<void> {
     await this.vault.ready();
-    const rows = await Promise.all(inputs.map((input) => toRow(input, this.vault)));
-    const { data, error } = await this.supabase.client.from('calendar_events').insert(rows).select('id, owner_id');
-    if (error) throw error;
-    const extra = (data as { id: string; owner_id: string }[]).flatMap((row, i) =>
-      [...new Set(inputs[i].participants ?? [])].filter((user) => user !== row.owner_id).map((user) => ({ event_id: row.id, user_id: user }))
+    const events = await Promise.all(
+      inputs.map(async (input) => ({ ...(await toRow(input, this.vault)), participants: [...new Set(input.participants ?? [])] }))
     );
-    for (let i = 0; i < extra.length; i += PARTICIPANT_CHUNK) {
-      const { error: participantError } = await this.supabase.client.from('event_participants').insert(extra.slice(i, i + PARTICIPANT_CHUNK));
-      if (participantError) throw participantError;
-    }
+    const { error } = await this.supabase.client.rpc('replace_calendar_events', {
+      remove_id: remove && 'id' in remove ? remove.id : null,
+      remove_series: remove && 'seriesId' in remove ? remove.seriesId : null,
+      remove_from: remove && 'seriesId' in remove ? remove.from.toISOString() : null,
+      events,
+    });
+    if (error) throw error;
   }
 
   // Imported events carry a key from the file; importing the same file again updates them

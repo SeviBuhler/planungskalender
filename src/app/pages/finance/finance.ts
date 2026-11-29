@@ -78,6 +78,7 @@ export class Finance implements OnDestroy {
   readonly saveState = signal<SaveState>('idle');
   readonly errorText = signal('');
   readonly panel = signal<Panel>('none');
+  readonly busy = signal(false);
 
   readonly households = signal<Household[]>([]);
   // Households that switched the finance module on; plans of other households stay hidden
@@ -218,54 +219,60 @@ export class Finance implements OnDestroy {
     return this.householdChoice === 'private' ? null : this.householdChoice;
   }
 
-  async createPlan() {
-    if (!this.planName.trim()) {
-      this.errorText.set('Bitte einen Namen eingeben');
-      return;
-    }
-    this.errorText.set('');
-    try {
-      const plan = await this.store.createPlan(this.planName.trim(), this.chosenHousehold());
-      await this.reloadLists();
-      await this.selectPlan(plan.id);
-    } catch (error) {
-      this.errorText.set(errorMessage(error));
-    }
-  }
-
-  async saveSettings() {
-    const plan = this.plan();
-    if (!plan || !this.planName.trim()) return;
-    this.errorText.set('');
-    try {
-      await this.store.updatePlan(plan.id, { name: this.planName.trim(), householdId: this.chosenHousehold() });
-      await this.reloadLists();
-      this.plan.set(this.plans().find((p) => p.id === plan.id) ?? null);
-      this.panel.set('none');
-    } catch (error) {
-      this.errorText.set(errorMessage(error));
-    }
-  }
-
-  async deletePlan() {
-    const plan = this.plan();
-    if (!plan || !(await this.confirm.ask(`Plan „${plan.name}“ mit allen Monaten löschen?`, 'Löschen'))) return;
-    clearTimeout(this.saveTimer);
-    this.saveTimer = undefined;
-    try {
-      await this.store.deletePlan(plan.id);
-      await this.reloadLists();
-      this.plan.set(null);
-      const next = this.plans()[0];
-      if (next) {
-        await this.selectPlan(next.id);
-      } else {
-        this.openNewPlan();
-        this.state.set('empty');
+  createPlan() {
+    return this.locked(async () => {
+      if (!this.planName.trim()) {
+        this.errorText.set('Bitte einen Namen eingeben');
+        return;
       }
-    } catch (error) {
-      this.errorText.set(errorMessage(error));
-    }
+      this.errorText.set('');
+      try {
+        const plan = await this.store.createPlan(this.planName.trim(), this.chosenHousehold());
+        await this.reloadLists();
+        await this.selectPlan(plan.id);
+      } catch (error) {
+        this.errorText.set(errorMessage(error));
+      }
+    });
+  }
+
+  saveSettings() {
+    return this.locked(async () => {
+      const plan = this.plan();
+      if (!plan || !this.planName.trim()) return;
+      this.errorText.set('');
+      try {
+        await this.store.updatePlan(plan.id, { name: this.planName.trim(), householdId: this.chosenHousehold() });
+        await this.reloadLists();
+        this.plan.set(this.plans().find((p) => p.id === plan.id) ?? null);
+        this.panel.set('none');
+      } catch (error) {
+        this.errorText.set(errorMessage(error));
+      }
+    });
+  }
+
+  deletePlan() {
+    return this.locked(async () => {
+      const plan = this.plan();
+      if (!plan || !(await this.confirm.ask(`Plan „${plan.name}“ mit allen Monaten löschen?`, 'Löschen'))) return;
+      clearTimeout(this.saveTimer);
+      this.saveTimer = undefined;
+      try {
+        await this.store.deletePlan(plan.id);
+        await this.reloadLists();
+        this.plan.set(null);
+        const next = this.plans()[0];
+        if (next) {
+          await this.selectPlan(next.id);
+        } else {
+          this.openNewPlan();
+          this.state.set('empty');
+        }
+      } catch (error) {
+        this.errorText.set(errorMessage(error));
+      }
+    });
   }
 
   async openMonth(month: string) {
@@ -387,4 +394,16 @@ export class Finance implements OnDestroy {
       return { ...b, priorities: items };
     });
   }
+
+  // Locks the buttons while a create / save / delete runs, so a double tap does not run it twice
+  private async locked(action: () => Promise<void>) {
+    if (this.busy()) return;
+    this.busy.set(true);
+    try {
+      await action();
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
 }

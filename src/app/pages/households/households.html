@@ -15,20 +15,20 @@
         @for (h of households(); track h.id) {
             <section class="rounded-lg bg-gray-100 dark:bg-gray-200 text-indigo-950 shadow p-4 flex flex-col gap-3">
                 <div class="flex flex-wrap items-center gap-2">
-                    <input class="flex-1 min-w-40 p-2 rounded bg-white font-semibold text-lg" [ngModel]="h.name" (change)="rename(h, $any($event.target).value)" aria-label="Name des Haushalts" />
+                    <input class="flex-1 min-w-40 p-2 rounded bg-white font-semibold text-lg" [ngModel]="h.name" [disabled]="busy()" (change)="rename(h, $any($event.target).value)" aria-label="Name des Haushalts" />
                     <span class="text-sm">{{ h.memberCount }} {{ h.memberCount === 1 ? 'Mitglied' : 'Mitglieder' }}</span>
                 </div>
                 <div class="flex flex-wrap gap-4 text-sm">
                     @for (m of modules; track m.id) {
                         <label class="flex items-center gap-2" [class.opacity-50]="!m.available">
-                            <input type="checkbox" [checked]="h.modules.includes(m.id)" [disabled]="!m.available" (change)="toggleModule(h, m.id)" />
+                            <input type="checkbox" [checked]="h.modules.includes(m.id)" [disabled]="!m.available || busy()" (change)="toggleModule(h, m.id)" />
                             {{ m.label }}@if (!m.available) { <span class="text-xs">(kommt später)</span> }
                         </label>
                     }
                 </div>
                 <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
                     <span>Einladungscode: <b class="font-mono tracking-widest">{{ h.inviteCode }}</b></span>
-                    <button class="px-3 py-1 rounded-lg text-red-700 hover:bg-red-100" (click)="leave(h)">Verlassen</button>
+                    <button class="px-3 py-1 rounded-lg text-red-700 hover:bg-red-100 disabled:opacity-60" [disabled]="busy()" (click)="leave(h)">Verlassen</button>
                 </div>
             </section>
         } @empty {
@@ -49,12 +49,12 @@
                         </label>
                     }
                 </div>
-                <button class="p-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white" (click)="create()">Haushalt erstellen</button>
+                <button class="p-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white disabled:opacity-60" [disabled]="busy()" (click)="create()">Haushalt erstellen</button>
             </section>
             <section class="rounded-lg bg-gray-100 dark:bg-gray-200 text-indigo-950 shadow p-4 flex flex-col gap-3">
                 <h2 class="font-semibold text-lg">Haushalt beitreten</h2>
                 <input class="p-2 rounded bg-white uppercase" [(ngModel)]="inviteCode" placeholder="Einladungscode" />
-                <button class="p-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white" (click)="join()">Beitreten</button>
+                <button class="p-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white disabled:opacity-60" [disabled]="busy()" (click)="join()">Beitreten</button>
             </section>
         </div>
     </div>

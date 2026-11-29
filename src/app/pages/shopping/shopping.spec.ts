@@ -237,6 +237,29 @@ describe('Shopping', () => {
     }
   });
 
+  it('reloads the list when the app comes back to the front', async () => {
+    store.lists = [{ id: 'l1', name: 'Einkauf', ownerId: ME, householdId: 'h1' }];
+    households.households = [{ id: 'h1', name: 'Wir', inviteCode: 'A', memberCount: 2, modules: ['shopping'] }];
+    await create();
+    vi.useFakeTimers();
+    try {
+      // Added by the other member while this phone was asleep, so no realtime message arrived
+      store.items.push({ id: 'x', listId: 'l1', name: 'Kaffee', quantity: null, checked: false, createdAt: '9', checkedAt: null, productCode: null, imageUrl: null });
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(200);
+      expect(component.openItems().map((i) => i.name)).toEqual(['Kaffee']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('locks creating a list while it is being saved', async () => {
+    await create();
+    component.listName = 'Wocheneinkauf';
+    await Promise.all([component.createList(), component.createList()]);
+    expect(store.lists.length).toBe(1);
+  });
+
   it('makes the list private or shares it from the settings', async () => {
     households.households = [{ id: 'h1', name: 'WG', inviteCode: 'A', memberCount: 2, modules: ['shopping'] }];
     store.lists = [{ id: 'l1', name: 'Einkauf', ownerId: ME, householdId: null }];

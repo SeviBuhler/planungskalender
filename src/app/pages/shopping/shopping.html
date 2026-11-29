@@ -32,15 +32,15 @@
             }
             <div class="flex flex-wrap gap-2 justify-end">
                 @if (panel() === 'settings') {
-                    <button class="mr-auto px-4 py-2 rounded-lg text-red-700 hover:bg-red-100" (click)="deleteList()">Liste löschen</button>
+                    <button class="mr-auto px-4 py-2 rounded-lg text-red-700 hover:bg-red-100 disabled:opacity-60" [disabled]="busy()" (click)="deleteList()">Liste löschen</button>
                 }
                 @if (lists().length > 0) {
                     <button class="px-4 py-2 rounded-lg hover:bg-gray-300" (click)="closePanel()">Abbrechen</button>
                 }
                 @if (panel() === 'new') {
-                    <button class="px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white" (click)="createList()">Liste erstellen</button>
+                    <button class="px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white disabled:opacity-60" [disabled]="busy()" (click)="createList()">Liste erstellen</button>
                 } @else {
-                    <button class="px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white" (click)="saveSettings()">Speichern</button>
+                    <button class="px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white disabled:opacity-60" [disabled]="busy()" (click)="saveSettings()">Speichern</button>
                 }
             </div>
         </section>

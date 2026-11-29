@@ -56,6 +56,13 @@ describe('Households', () => {
     expect(component.newName).toBe('');
   });
 
+  it('creates a household only once when the button is tapped twice', async () => {
+    component.newName = 'Wir zwei';
+    await Promise.all([component.create(), component.create()]);
+    expect(store.households.length).toBe(1);
+    expect(component.busy()).toBe(false);
+  });
+
   it('requires a name', async () => {
     await component.create();
     expect(component.errorText()).toBe('Bitte einen Namen eingeben');
