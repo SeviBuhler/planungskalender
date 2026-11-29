@@ -199,6 +199,18 @@ describe('Households', () => {
     expect(component.households()[0].inviteCode).toBe('NEU12345');
   });
 
+  it('puts the checkbox back when the change cannot be saved', async () => {
+    await store.create('Wir zwei', ['finance']);
+    await component.reload();
+    vi.spyOn(store, 'update').mockRejectedValue(new Error('offline'));
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = true; // the user just ticked it
+    await component.toggleModule(component.households()[0], 'calendar', box);
+    expect(box.checked).toBe(false);
+    expect(component.errorText()).toBe('offline');
+  });
+
   it('switches modules on and off', async () => {
     await store.create('Wir zwei', ['finance']);
     await component.reload();

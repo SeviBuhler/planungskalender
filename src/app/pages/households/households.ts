@@ -87,6 +87,7 @@ export class Households {
     }
     const modules = on ? household.modules.filter((m) => m !== module) : [...household.modules, module];
     await this.run(() => this.store.update(household.id, { modules }));
+    if (box && this.errorText()) box.checked = on; // not saved: show the state that still holds
   }
 
   // Shares an invitation with the phone's share sheet, otherwise copies it
