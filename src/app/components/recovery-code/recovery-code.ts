@@ -6,10 +6,10 @@ import { Component, input, model, signal } from '@angular/core';
   selector: 'app-recovery-code',
   host: { class: 'flex flex-col gap-3' },
   template: `
-    <p class="p-3 rounded-lg bg-white font-mono text-base sm:text-lg text-center whitespace-nowrap overflow-x-auto select-all">{{ code() }}</p>
+    <p class="p-3 rounded-lg bg-raised font-mono text-base sm:text-lg text-center whitespace-nowrap overflow-x-auto select-all">{{ code() }}</p>
     <div class="flex flex-wrap gap-2">
-      <button type="button" class="px-4 py-2 rounded-lg shadow bg-white hover:bg-gray-200" (click)="copy()">{{ copied() ? 'Kopiert' : 'Kopieren' }}</button>
-      <button type="button" class="px-4 py-2 rounded-lg shadow bg-white hover:bg-gray-200" (click)="download()">Als Datei speichern</button>
+      <button type="button" class="px-4 py-2 rounded-lg shadow bg-raised hover:bg-sunken" (click)="copy()">{{ copied() ? 'Kopiert' : 'Kopieren' }}</button>
+      <button type="button" class="px-4 py-2 rounded-lg shadow bg-raised hover:bg-sunken" (click)="download()">Als Datei speichern</button>
     </div>
     @if (copyFailed()) {
       <p class="error-box" role="alert">Kopieren ging nicht. Markiere den Code und kopiere ihn von Hand.</p>

@@ -31,11 +31,11 @@ export class ConfirmService {
     @if (confirm.question(); as q) {
       <div class="dialog-backdrop dialog-top fixed inset-0 flex items-center justify-center bg-black/40 p-3"
            animate.enter="anim-fade-in" animate.leave="anim-fade-out" (click)="confirm.answer(false)">
-        <section class="w-full max-w-sm rounded-2xl bg-gray-100 text-indigo-950 shadow-2xl p-5 flex flex-col gap-4"
+        <section class="w-full max-w-sm rounded-2xl bg-surface text-fg shadow-2xl p-5 flex flex-col gap-4"
                  role="alertdialog" aria-modal="true" animate.enter="anim-dialog-in" animate.leave="anim-dialog-out" (click)="$event.stopPropagation()">
           <p>{{ q.message }}</p>
           <div class="flex justify-end gap-2">
-            <button class="px-4 py-2 rounded-lg hover:bg-gray-300 transition-colors" (click)="confirm.answer(false)">{{ q.cancelLabel }}</button>
+            <button class="px-4 py-2 rounded-lg hover:bg-deep transition-colors" (click)="confirm.answer(false)">{{ q.cancelLabel }}</button>
             <button class="px-4 py-2 rounded-lg shadow bg-red-600 hover:bg-red-500 text-white transition-colors" (click)="confirm.answer(true)">{{ q.confirmLabel }}</button>
           </div>
         </section>

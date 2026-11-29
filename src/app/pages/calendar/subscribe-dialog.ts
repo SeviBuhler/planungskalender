@@ -11,7 +11,7 @@ import { errorMessage } from '../../services/error-message';
     <div class="dialog-backdrop fixed inset-0 flex items-center justify-center bg-black/40 p-3"
          animate.enter="anim-fade-in" animate.leave="anim-fade-out" (click)="closed.emit()">
       <section animate.enter="anim-dialog-in" animate.leave="anim-dialog-out"
-               class="w-full max-w-lg rounded-2xl bg-gray-100 text-indigo-950 shadow-2xl p-4 flex flex-col gap-3"
+               class="w-full max-w-lg rounded-2xl bg-surface text-fg shadow-2xl p-4 flex flex-col gap-3"
                (click)="$event.stopPropagation()">
         <h2 class="font-semibold text-xl">Mit Handy-Kalender verbinden</h2>
         <p class="text-sm">
@@ -26,9 +26,9 @@ import { errorMessage } from '../../services/error-message';
             Im Kalender abonnieren
           </a>
           <div class="flex gap-2">
-            <input class="flex-1 min-w-0 p-2 rounded bg-white text-xs" readonly [value]="link()" aria-label="Abo-Link"
+            <input class="flex-1 min-w-0 p-2 rounded bg-raised text-xs" readonly [value]="link()" aria-label="Abo-Link"
                    (focus)="$any($event.target).select()" />
-            <button class="px-3 py-2 rounded-lg shadow bg-gray-200 hover:bg-fuchsia-100" (click)="copy()">
+            <button class="px-3 py-2 rounded-lg shadow bg-sunken hover:bg-accent-soft" (click)="copy()">
               {{ copied() ? 'Kopiert' : 'Kopieren' }}
             </button>
           </div>
@@ -47,9 +47,9 @@ import { errorMessage } from '../../services/error-message';
             Deine Termine sind verschlüsselt, deshalb heisst im Abo jeder Termin nur „Termin“. Titel zeigen kannst du unter
             Optionen → Verschlüsselung einschalten.
           </p>
-          <p class="text-xs text-red-800">Wer den Link kennt, sieht deine Termine. Teile ihn nicht. Erneuern macht den alten Link ungültig.</p>
+          <p class="text-xs text-danger">Wer den Link kennt, sieht deine Termine. Teile ihn nicht. Erneuern macht den alten Link ungültig.</p>
           <div class="flex flex-wrap gap-2 justify-end">
-            <button class="mr-auto px-4 py-2 rounded-lg text-red-700 hover:bg-red-100" (click)="remove()">Link löschen</button>
+            <button class="mr-auto px-4 py-2 rounded-lg text-danger hover:bg-danger-soft" (click)="remove()">Link löschen</button>
             <button class="btn-ghost" (click)="renew(true)">Link erneuern</button>
             <button class="px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white" (click)="closed.emit()">Fertig</button>
           </div>

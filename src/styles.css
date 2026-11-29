@@ -10,13 +10,76 @@
   --color-brand: #7040E8;
   --color-brand-soft: #B590FF;
   --color-ink: #25134D;
+
+  /* Colours by role (bg-surface, text-fg, border-line …). Templates use these instead of a fixed
+     grey or white, so dark mode is defined once, below, and not on every element. */
+  --color-page: var(--color-gray-300); /* page background */
+  --color-surface: var(--color-gray-100); /* cards, dialogs, fields */
+  --color-raised: var(--color-white); /* buttons, inputs and rows on a card */
+  --color-raised-soft: var(--color-gray-50);
+  --color-sunken: var(--color-gray-200); /* table heads, days of other months, hover on raised */
+  --color-deep: var(--color-gray-300); /* stronger hover, bars */
+  --color-fg: var(--color-indigo-950); /* text on cards */
+  --color-fg-soft: var(--color-indigo-800);
+  --color-muted: var(--color-gray-600);
+  --color-faint: var(--color-gray-500);
+  --color-line: var(--color-gray-300);
+  --color-line-soft: var(--color-gray-200);
+  --color-line-strong: var(--color-gray-400);
+  --color-accent-soft: var(--color-fuchsia-100); /* hover on light buttons */
+  --color-accent-softer: var(--color-fuchsia-50);
+  --color-highlight: var(--color-indigo-50); /* today, selected row */
+  --color-danger: var(--color-red-700); /* delete buttons, error text */
+  --color-danger-soft: var(--color-red-100);
+  --color-danger-softer: var(--color-red-50);
+  --color-alert: var(--color-red-200); /* error boxes */
+  --color-alert-ink: var(--color-red-900);
+  --color-warn: var(--color-amber-100); /* hints */
+  --color-warn-soft: var(--color-amber-50);
+  --color-warn-ink: var(--color-amber-950);
+  --color-ok: var(--color-green-200); /* "gedeckt" */
+  --color-ok-ink: var(--color-green-900);
+  --color-positive: var(--color-green-700); /* amounts above zero */
+  --color-entry: var(--color-yellow-100); /* number fields of the finance plan */
+}
+
+/* Dark mode: the same roles, darker surfaces and light text */
+.dark {
+  --color-page: var(--color-gray-800);
+  --color-surface: oklch(0.32 0.03 262);
+  --color-raised: oklch(0.38 0.03 262);
+  --color-raised-soft: oklch(0.42 0.03 262);
+  --color-sunken: oklch(0.29 0.03 262);
+  --color-deep: oklch(0.25 0.03 262);
+  --color-fg: var(--color-sky-100);
+  --color-fg-soft: var(--color-indigo-200);
+  --color-muted: var(--color-gray-300);
+  --color-faint: var(--color-gray-400);
+  --color-line: var(--color-gray-600);
+  --color-line-soft: oklch(0.36 0.03 262);
+  --color-line-strong: var(--color-gray-500);
+  --color-accent-soft: color-mix(in oklab, var(--color-fuchsia-500) 30%, var(--color-raised));
+  --color-accent-softer: color-mix(in oklab, var(--color-fuchsia-500) 18%, var(--color-raised));
+  --color-highlight: color-mix(in oklab, var(--color-indigo-400) 22%, var(--color-surface));
+  --color-danger: var(--color-red-300);
+  --color-danger-soft: color-mix(in oklab, var(--color-red-500) 28%, var(--color-raised));
+  --color-danger-softer: color-mix(in oklab, var(--color-red-500) 16%, var(--color-raised));
+  --color-alert: color-mix(in oklab, var(--color-red-500) 30%, var(--color-surface));
+  --color-alert-ink: var(--color-red-100);
+  --color-warn: color-mix(in oklab, var(--color-amber-400) 22%, var(--color-surface));
+  --color-warn-soft: color-mix(in oklab, var(--color-amber-400) 30%, var(--color-raised));
+  --color-warn-ink: var(--color-amber-100);
+  --color-ok: color-mix(in oklab, var(--color-green-500) 28%, var(--color-surface));
+  --color-ok-ink: var(--color-green-100);
+  --color-positive: var(--color-green-400);
+  --color-entry: color-mix(in oklab, var(--color-yellow-300) 16%, var(--color-raised));
 }
 
 /* Building blocks used on many pages; utilities on the same element still win */
 @layer components {
   .btn-primary { @apply px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white disabled:opacity-60; }
-  .btn-ghost { @apply px-4 py-2 rounded-lg hover:bg-gray-300; }
-  .error-box { @apply p-2 rounded bg-red-200 text-red-900 text-sm; }
+  .btn-ghost { @apply px-4 py-2 rounded-lg hover:bg-deep; }
+  .error-box { @apply p-2 rounded bg-alert text-alert-ink text-sm; }
 }
 
 /* Shared motion: used with Angular's animate.enter / animate.leave */
@@ -90,8 +153,8 @@ html:has(.dialog-backdrop) body { overflow: hidden; }
 
 /* iPhone app: iOS fills the status bar area with the page background and fades it into the content.
    Matching the app's background colour hides that fade. */
-html { background-color: var(--color-gray-300); }
-html.dark { background-color: var(--color-gray-800); color-scheme: dark; }
+html { background-color: var(--color-page); }
+html.dark { color-scheme: dark; }
 /* The fade still reaches about 1.5rem into the page, so the installed app on phones starts its
    content below it. Content scrolled up still passes under it, as in other iPhone apps. */
 @media (display-mode: standalone) and (max-width: 47.99rem) {

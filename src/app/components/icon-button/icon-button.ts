@@ -11,13 +11,13 @@ import { Component, computed, input } from '@angular/core';
   host: {
     type: 'button',
     class:
-      'inline-flex size-10 sm:size-9 shrink-0 items-center justify-center justify-self-end rounded-lg bg-white shadow-sm ring-1 ring-black/5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 active:scale-95',
+      'inline-flex size-10 sm:size-9 shrink-0 items-center justify-center justify-self-end rounded-lg bg-raised shadow-sm ring-1 ring-black/5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 active:scale-95',
     '[class]': 'toneClass()',
   },
 })
 export class IconButton {
   readonly tone = input<'danger' | 'neutral'>('danger');
   readonly toneClass = computed(() =>
-    this.tone() === 'danger' ? 'text-red-700 hover:bg-red-50 hover:ring-red-300' : 'text-gray-600 hover:bg-gray-50 hover:ring-indigo-300',
+    this.tone() === 'danger' ? 'text-danger hover:bg-danger-softer hover:ring-red-300' : 'text-muted hover:bg-raised-soft hover:ring-indigo-300',
   );
 }

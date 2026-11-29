@@ -1,34 +1,34 @@
-<div class="min-h-screen bg-gray-300 dark:bg-gray-800 p-3 md:p-6 text-sky-950 dark:text-sky-100">
+<div class="min-h-screen bg-page p-3 md:p-6 text-sky-950 dark:text-sky-100">
     <app-page-header title="Optionen" />
 
     <div class="max-w-3xl mx-auto flex flex-col gap-4">
         <!-- Darstellung -->
-        <section class="rounded-lg bg-gray-100 dark:bg-gray-200 text-indigo-950 shadow p-4 flex flex-col gap-3">
+        <section class="rounded-lg bg-surface text-fg shadow p-4 flex flex-col gap-3">
             <h2 class="font-semibold text-lg">Darstellung</h2>
             <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="Darstellung">
                 @for (t of themes; track t.mode) {
                     <button class="px-4 py-2 rounded-lg shadow" role="radio" [attr.aria-checked]="theme.mode() === t.mode"
-                            [class]="theme.mode() === t.mode ? 'bg-indigo-600 text-white' : 'bg-white text-indigo-950'"
+                            [class]="theme.mode() === t.mode ? 'bg-indigo-600 text-white' : 'bg-raised text-fg'"
                             (click)="theme.set(t.mode)">{{ t.label }}</button>
                 }
             </div>
         </section>
 
         <!-- Handy quer: Seite der Navigation (only phones have the floating bar) -->
-        <section class="md:hidden rounded-lg bg-gray-100 dark:bg-gray-200 text-indigo-950 shadow p-4 flex flex-col gap-3">
+        <section class="md:hidden rounded-lg bg-surface text-fg shadow p-4 flex flex-col gap-3">
             <h2 class="font-semibold text-lg">Navigation im Querformat</h2>
             <p class="text-sm">Wenn du das Handy quer hältst, stehen die Navigation und der Plus-Knopf senkrecht am Bildschirmrand.</p>
             <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="Navigation im Querformat">
                 @for (s of navSides; track s.side) {
                     <button class="px-4 py-2 rounded-lg shadow" role="radio" [attr.aria-checked]="navSide.side() === s.side"
-                            [class]="navSide.side() === s.side ? 'bg-indigo-600 text-white' : 'bg-white text-indigo-950'"
+                            [class]="navSide.side() === s.side ? 'bg-indigo-600 text-white' : 'bg-raised text-fg'"
                             (click)="navSide.set(s.side)">{{ s.label }}</button>
                 }
             </div>
         </section>
 
         <!-- Verschlüsselung -->
-        <section class="rounded-lg bg-gray-100 dark:bg-gray-200 text-indigo-950 shadow p-4 flex flex-col gap-3">
+        <section class="rounded-lg bg-surface text-fg shadow p-4 flex flex-col gap-3">
             <h2 class="font-semibold text-lg">Verschlüsselung</h2>
             <p class="text-sm">Deine Termine werden auf deinem Gerät verschlüsselt, bevor sie gespeichert werden. Lesen können sie nur du und die Mitglieder des Haushalts, mit dem du sie teilst.</p>
 
@@ -40,10 +40,10 @@
                     <p class="text-sm">Abo-Link und Push-Erinnerungen entstehen auf dem Server. Ohne diese Option zeigen sie nur „Termin“. Eingeschaltet liegt der Kalender-Schlüssel auf dem Server, dann sind deine Termintitel und die gemeinsamen Termine deiner Haushalte dort lesbar.</p>
                     <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="Titel im Abo und in Erinnerungen">
                         <button class="px-4 py-2 rounded-lg shadow disabled:opacity-60" role="radio" [attr.aria-checked]="!vault.feedTitles()" [disabled]="busy()"
-                                [class]="!vault.feedTitles() ? 'bg-indigo-600 text-white' : 'bg-white text-indigo-950'"
+                                [class]="!vault.feedTitles() ? 'bg-indigo-600 text-white' : 'bg-raised text-fg'"
                                 (click)="vault.feedTitles() && setFeedTitles(false)">Nur „Termin“</button>
                         <button class="px-4 py-2 rounded-lg shadow disabled:opacity-60" role="radio" [attr.aria-checked]="vault.feedTitles()" [disabled]="busy()"
-                                [class]="vault.feedTitles() ? 'bg-indigo-600 text-white' : 'bg-white text-indigo-950'"
+                                [class]="vault.feedTitles() ? 'bg-indigo-600 text-white' : 'bg-raised text-fg'"
                                 (click)="!vault.feedTitles() && setFeedTitles(true)">Titel zeigen</button>
                     </div>
                 </div>
@@ -59,7 +59,7 @@
                         </div>
                     } @else {
                         <p class="text-sm">Code verloren? Solange dieses Gerät entsperrt ist, kannst du einen neuen erstellen.</p>
-                        <button class="self-start px-4 py-2 rounded-lg shadow bg-white hover:bg-gray-200" (click)="startRecoveryCode()">Neuen Code erstellen</button>
+                        <button class="self-start px-4 py-2 rounded-lg shadow bg-raised hover:bg-sunken" (click)="startRecoveryCode()">Neuen Code erstellen</button>
                     }
                 </div>
             } @else {
@@ -75,7 +75,7 @@
         </section>
 
         <!-- Passkeys -->
-        <section class="rounded-lg bg-gray-100 dark:bg-gray-200 text-indigo-950 shadow p-4 flex flex-col gap-3">
+        <section class="rounded-lg bg-surface text-fg shadow p-4 flex flex-col gap-3">
             <h2 class="font-semibold text-lg">Passkeys</h2>
             <p class="text-sm">Mit einem Passkey meldest du dich ohne E-Mail und Passwort an: mit Fingerabdruck, Face ID oder dem Code deines Geräts.</p>
 
@@ -95,7 +95,7 @@
             @if (passkeyList().length) {
                 <ul class="flex flex-col gap-2 text-sm">
                     @for (p of passkeyList(); track p.id) {
-                        <li class="flex flex-wrap items-center justify-between gap-2 rounded bg-white p-2">
+                        <li class="flex flex-wrap items-center justify-between gap-2 rounded bg-raised p-2">
                             <span>
                                 <b>{{ p.friendly_name ?? 'Gerät' }}</b>
                                 <span class="block text-xs">eingerichtet {{ formatDate(p.created_at) }} · zuletzt benutzt {{ formatDate(p.last_used_at) }}</span>
@@ -108,18 +108,18 @@
         </section>
 
         <!-- Zweiter Schritt -->
-        <section class="rounded-lg bg-gray-100 dark:bg-gray-200 text-indigo-950 shadow p-4 flex flex-col gap-3">
+        <section class="rounded-lg bg-surface text-fg shadow p-4 flex flex-col gap-3">
             <h2 class="font-semibold text-lg">Zusätzliche Sicherheit (2FA)</h2>
             <p class="text-sm">Freiwillig: Nach dem Passwort fragt die Anmeldung zusätzlich nach einem Code. Mit einem Passkey brauchst du keinen Code.</p>
 
             @if (totpSetup(); as setup) {
                 <p class="text-sm">Scanne den QR-Code mit deiner Authenticator-App (z. B. Google Authenticator, Microsoft Authenticator oder 1Password) und gib dann den Code aus der App ein.</p>
-                <img class="w-44 h-44 bg-white rounded" [src]="setup.qrCode" alt="QR-Code für die Authenticator-App" />
+                <img class="w-44 h-44 bg-raised rounded" [src]="setup.qrCode" alt="QR-Code für die Authenticator-App" />
                 <p class="text-xs break-all">Oder diesen Schlüssel von Hand eingeben: <span class="font-mono select-all">{{ setup.secret }}</span></p>
                 <form class="flex flex-wrap items-center gap-2" (ngSubmit)="confirmTotp()">
-                    <input class="w-32 p-2 rounded bg-white text-center tracking-[0.3em]" name="totpCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" [(ngModel)]="totpCode" placeholder="Code" aria-label="Code aus der App" />
+                    <input class="w-32 p-2 rounded bg-raised text-center tracking-[0.3em]" name="totpCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" [(ngModel)]="totpCode" placeholder="Code" aria-label="Code aus der App" />
                     <button class="btn-primary" type="submit" [disabled]="busy()">Bestätigen</button>
-                    <button class="px-4 py-2 rounded-lg shadow bg-white hover:bg-gray-200 disabled:opacity-60" type="button" [disabled]="busy()" (click)="pasteTotp()">Kopierten Code einfügen</button>
+                    <button class="px-4 py-2 rounded-lg shadow bg-raised hover:bg-sunken disabled:opacity-60" type="button" [disabled]="busy()" (click)="pasteTotp()">Kopierten Code einfügen</button>
                     <button class="text-sm underline" type="button" (click)="cancelTotp()">Abbrechen</button>
                 </form>
             } @else {
@@ -134,7 +134,7 @@
                     @case ('mail') {
                         <p class="text-sm font-semibold">Eingeschaltet: Code per E-Mail.</p>
                         <div class="flex flex-wrap gap-2">
-                            <button class="px-4 py-2 rounded-lg shadow bg-white hover:bg-gray-200 disabled:opacity-60" [disabled]="busy()" (click)="setMailCode(false)">Ausschalten</button>
+                            <button class="px-4 py-2 rounded-lg shadow bg-raised hover:bg-sunken disabled:opacity-60" [disabled]="busy()" (click)="setMailCode(false)">Ausschalten</button>
                             <button class="btn-primary" [disabled]="busy()" (click)="startTotp()">Stattdessen Authenticator-App</button>
                         </div>
                     }
@@ -142,13 +142,13 @@
                         <p class="text-sm font-semibold">Eingeschaltet: Authenticator-App.</p>
                         @if (totpDisabling()) {
                             <form class="flex flex-wrap items-center gap-2" (ngSubmit)="disableTotp()">
-                                <input class="w-32 p-2 rounded bg-white text-center tracking-[0.3em]" name="totpOff" inputmode="numeric" autocomplete="one-time-code" maxlength="6" [(ngModel)]="totpCode" placeholder="Code" aria-label="Code aus der App" />
+                                <input class="w-32 p-2 rounded bg-raised text-center tracking-[0.3em]" name="totpOff" inputmode="numeric" autocomplete="one-time-code" maxlength="6" [(ngModel)]="totpCode" placeholder="Code" aria-label="Code aus der App" />
                                 <button class="btn-primary" type="submit" [disabled]="busy()">Mit Code ausschalten</button>
-                                <button class="px-4 py-2 rounded-lg shadow bg-white hover:bg-gray-200 disabled:opacity-60" type="button" [disabled]="busy()" (click)="pasteTotp()">Kopierten Code einfügen</button>
+                                <button class="px-4 py-2 rounded-lg shadow bg-raised hover:bg-sunken disabled:opacity-60" type="button" [disabled]="busy()" (click)="pasteTotp()">Kopierten Code einfügen</button>
                                 <button class="text-sm underline" type="button" (click)="cancelTotp()">Abbrechen</button>
                             </form>
                         } @else {
-                            <button class="self-start px-4 py-2 rounded-lg shadow bg-white hover:bg-gray-200 disabled:opacity-60" [disabled]="busy()" (click)="totpCode = ''; totpDisabling.set(true)">Ausschalten</button>
+                            <button class="self-start px-4 py-2 rounded-lg shadow bg-raised hover:bg-sunken disabled:opacity-60" [disabled]="busy()" (click)="totpCode = ''; totpDisabling.set(true)">Ausschalten</button>
                         }
                     }
                 }
@@ -164,7 +164,7 @@
         </section>
 
         <!-- Passwort -->
-        <section class="rounded-lg bg-gray-100 dark:bg-gray-200 text-indigo-950 shadow p-4 flex flex-col gap-3">
+        <section class="rounded-lg bg-surface text-fg shadow p-4 flex flex-col gap-3">
             <h2 class="font-semibold text-lg">Passwort ändern</h2>
             @if (passwordHint()) {
                 <p class="text-sm font-semibold">Du hast dich mit einem E-Mail-Code angemeldet. Lege hier ein neues Passwort fest.</p>
@@ -172,10 +172,10 @@
             <p class="text-sm">{{ passwordRule }}</p>
             <form class="flex flex-col gap-2 max-w-sm" (ngSubmit)="changePassword()">
                 <input type="hidden" name="username" autocomplete="username" [value]="email" />
-                <input class="p-2 rounded bg-white" name="newPassword" type="password" autocomplete="new-password" [(ngModel)]="newPassword" placeholder="Neues Passwort" aria-label="Neues Passwort" />
-                <input class="p-2 rounded bg-white" name="repeatPassword" type="password" autocomplete="new-password" [(ngModel)]="repeatPassword" placeholder="Neues Passwort wiederholen" aria-label="Neues Passwort wiederholen" />
+                <input class="p-2 rounded bg-raised" name="newPassword" type="password" autocomplete="new-password" [(ngModel)]="newPassword" placeholder="Neues Passwort" aria-label="Neues Passwort" />
+                <input class="p-2 rounded bg-raised" name="repeatPassword" type="password" autocomplete="new-password" [(ngModel)]="repeatPassword" placeholder="Neues Passwort wiederholen" aria-label="Neues Passwort wiederholen" />
                 @if (passwordNeedsCode()) {
-                    <input class="p-2 rounded bg-white tracking-[0.3em]" name="passwordNonce" inputmode="numeric" autocomplete="one-time-code" [(ngModel)]="passwordNonce" placeholder="Code aus der E-Mail" aria-label="Code aus der E-Mail" />
+                    <input class="p-2 rounded bg-raised tracking-[0.3em]" name="passwordNonce" inputmode="numeric" autocomplete="one-time-code" [(ngModel)]="passwordNonce" placeholder="Code aus der E-Mail" aria-label="Code aus der E-Mail" />
                 }
                 <button class="self-start px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white disabled:opacity-60" type="submit" [disabled]="busy()">Passwort speichern</button>
             </form>
@@ -188,27 +188,27 @@
         </section>
 
         <!-- Konto -->
-        <section class="rounded-lg bg-gray-100 dark:bg-gray-200 text-indigo-950 shadow p-4 flex flex-col gap-3">
+        <section class="rounded-lg bg-surface text-fg shadow p-4 flex flex-col gap-3">
             <h2 class="font-semibold text-lg">Konto</h2>
             <p class="text-sm">Angemeldet als <b>{{ email }}</b></p>
             <form class="flex flex-wrap items-end gap-2" (ngSubmit)="saveName()">
                 <label class="flex flex-col gap-1 text-sm grow max-w-sm">
                     Dein Name, so sehen ihn die Mitglieder deiner Haushalte
-                    <input class="p-2 rounded bg-white text-base" name="displayName" autocomplete="name" [(ngModel)]="displayName" />
+                    <input class="p-2 rounded bg-raised text-base" name="displayName" autocomplete="name" [(ngModel)]="displayName" />
                 </label>
                 <button class="px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white disabled:opacity-60" type="submit" [disabled]="busy()">Name speichern</button>
             </form>
             @if (!deleting()) {
-                <button class="self-start px-3 py-1.5 rounded-lg text-red-700 hover:bg-red-100 text-sm disabled:opacity-60" [disabled]="busy()" (click)="deleting.set(true)">Konto löschen …</button>
+                <button class="self-start px-3 py-1.5 rounded-lg text-danger hover:bg-danger-soft text-sm disabled:opacity-60" [disabled]="busy()" (click)="deleting.set(true)">Konto löschen …</button>
             } @else {
-                <form class="flex flex-col gap-2 rounded-lg bg-red-50 p-3 text-sm" (ngSubmit)="deleteAccount()">
+                <form class="flex flex-col gap-2 rounded-lg bg-danger-softer p-3 text-sm" (ngSubmit)="deleteAccount()">
                     <p>
                         Dein Konto und alles Private (Termine, Finanzpläne, Einkaufslisten) werden endgültig gelöscht.
                         Was du in einem Haushalt teilst, bleibt für die anderen Mitglieder erhalten. Das lässt sich nicht rückgängig machen.
                     </p>
                     <label class="flex flex-col gap-1">
                         Zum Bestätigen LÖSCHEN eingeben
-                        <input class="p-2 rounded bg-white text-base max-w-xs" name="deleteConfirm" autocomplete="off" [(ngModel)]="deleteConfirm" />
+                        <input class="p-2 rounded bg-raised text-base max-w-xs" name="deleteConfirm" autocomplete="off" [(ngModel)]="deleteConfirm" />
                     </label>
                     <div class="flex flex-wrap gap-2">
                         <button class="btn-ghost" type="button" [disabled]="busy()" (click)="cancelDelete()">Abbrechen</button>

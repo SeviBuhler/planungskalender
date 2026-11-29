@@ -18,7 +18,7 @@ const formatDate = (d: Date) => d.toLocaleDateString('de-CH', { day: 'numeric', 
     <div class="dialog-backdrop fixed inset-0 flex items-center justify-center bg-black/40 p-3"
          animate.enter="anim-fade-in" animate.leave="anim-fade-out" (click)="close()">
       <section animate.enter="anim-dialog-in" animate.leave="anim-dialog-out"
-               class="w-full max-w-lg rounded-2xl bg-gray-100 text-indigo-950 shadow-2xl p-4 flex flex-col gap-3"
+               class="w-full max-w-lg rounded-2xl bg-surface text-fg shadow-2xl p-4 flex flex-col gap-3"
                (click)="$event.stopPropagation()">
         <h2 class="font-semibold text-xl">Kalender importieren</h2>
 
@@ -28,7 +28,7 @@ const formatDate = (d: Date) => d.toLocaleDateString('de-CH', { day: 'numeric', 
             Wiederkehrende Termine werden als Serie übernommen. Importierst du dieselbe Datei nochmals, werden die Termine
             aktualisiert statt doppelt angelegt.
           </p>
-          <label class="px-4 py-2 rounded-lg shadow bg-gray-200 hover:bg-fuchsia-100 text-center cursor-pointer">
+          <label class="px-4 py-2 rounded-lg shadow bg-sunken hover:bg-accent-soft text-center cursor-pointer">
             {{ fileNames() || 'Datei auswählen' }}
             <input class="sr-only" type="file" multiple accept=".ics,.ical,.ifb,.icalendar,.csv,text/calendar,text/csv"
                    (change)="onFiles($event)" />
@@ -45,7 +45,7 @@ const formatDate = (d: Date) => d.toLocaleDateString('de-CH', { day: 'numeric', 
           </details>
 
           @if (result(); as r) {
-            <div class="p-3 rounded-lg bg-white text-sm flex flex-col gap-1">
+            <div class="p-3 rounded-lg bg-raised text-sm flex flex-col gap-1">
               @if (r.events.length) {
                 <p><b>{{ r.events.length }} Termine</b> gefunden@if (seriesCount()) {, davon {{ seriesCount() }} Serien}.</p>
                 <p>{{ range() }}</p>
@@ -53,13 +53,13 @@ const formatDate = (d: Date) => d.toLocaleDateString('de-CH', { day: 'numeric', 
                 <p><b>Keine Termine</b> in der Datei gefunden.</p>
               }
               @if (r.skipped) {
-                <p class="text-gray-600">{{ r.skipped }} übersprungen (abgesagt, ohne Datum oder vor mehr als 5 Jahren).</p>
+                <p class="text-muted">{{ r.skipped }} übersprungen (abgesagt, ohne Datum oder vor mehr als 5 Jahren).</p>
               }
               @if (r.truncatedSeries) {
-                <p class="text-gray-600">{{ r.truncatedSeries }} Serien ohne Ende werden bis {{ futureYears }} Jahre im Voraus übernommen.</p>
+                <p class="text-muted">{{ r.truncatedSeries }} Serien ohne Ende werden bis {{ futureYears }} Jahre im Voraus übernommen.</p>
               }
               @if (r.unknownZones.length) {
-                <p class="text-amber-800">Unbekannte Zeitzone {{ r.unknownZones.join(', ') }}: diese Zeiten werden als Ortszeit gelesen.</p>
+                <p class="text-warn-ink">Unbekannte Zeitzone {{ r.unknownZones.join(', ') }}: diese Zeiten werden als Ortszeit gelesen.</p>
               }
             </div>
             @if (r.events.length) {
@@ -79,7 +79,7 @@ const formatDate = (d: Date) => d.toLocaleDateString('de-CH', { day: 'numeric', 
                     [disabled]="busy() || !result()?.events?.length" (click)="import()">Importieren</button>
           </div>
         } @else {
-          <p class="p-3 rounded-lg bg-emerald-100 text-emerald-950">{{ done() }} Termine importiert.</p>
+          <p class="p-3 rounded-lg bg-emerald-100 text-emerald-950 dark:bg-emerald-950 dark:text-emerald-100">{{ done() }} Termine importiert.</p>
           <div class="flex justify-end">
             <button class="px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white" (click)="close()">Fertig</button>
           </div>

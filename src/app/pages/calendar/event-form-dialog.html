@@ -6,31 +6,31 @@
         {{ f.original ? 'Termin bearbeiten' : 'Neuer Termin' }}
     }
 </h2>
-<input class="p-2 rounded bg-white" [ngModel]="f.title" (ngModelChange)="patch.emit({ title: $event })" placeholder="Titel" aria-label="Titel" />
+<input class="p-2 rounded bg-raised" [ngModel]="f.title" (ngModelChange)="patch.emit({ title: $event })" placeholder="Titel" aria-label="Titel" />
 <label class="flex items-center gap-2 text-sm"><input type="checkbox" [ngModel]="f.allDay" (ngModelChange)="patch.emit({ allDay: $event })" /> Ganztägig</label>
 <div class="grid grid-cols-2 gap-2 text-sm">
     <label class="flex flex-col">Beginn
-        <input class="mt-1 p-2 rounded bg-white" type="date" [ngModel]="f.startDate" (ngModelChange)="patch.emit({ startDate: $event })" />
+        <input class="mt-1 p-2 rounded bg-raised" type="date" [ngModel]="f.startDate" (ngModelChange)="patch.emit({ startDate: $event })" />
     </label>
     @if (!f.allDay) {
         <label class="flex flex-col">Zeit
-            <input class="mt-1 p-2 rounded bg-white" type="time" [ngModel]="f.startTime" (ngModelChange)="patch.emit({ startTime: $event })" />
+            <input class="mt-1 p-2 rounded bg-raised" type="time" [ngModel]="f.startTime" (ngModelChange)="patch.emit({ startTime: $event })" />
         </label>
     } @else { <span></span> }
     <label class="flex flex-col">Ende
-        <input class="mt-1 p-2 rounded bg-white" type="date" [ngModel]="f.endDate" (ngModelChange)="patch.emit({ endDate: $event })" />
+        <input class="mt-1 p-2 rounded bg-raised" type="date" [ngModel]="f.endDate" (ngModelChange)="patch.emit({ endDate: $event })" />
     </label>
     @if (!f.allDay) {
         <label class="flex flex-col">Zeit
-            <input class="mt-1 p-2 rounded bg-white" type="time" [ngModel]="f.endTime" (ngModelChange)="patch.emit({ endTime: $event })" />
+            <input class="mt-1 p-2 rounded bg-raised" type="time" [ngModel]="f.endTime" (ngModelChange)="patch.emit({ endTime: $event })" />
         </label>
     }
 </div>
 @if (seriesEnd()) {
-    <div class="flex flex-wrap items-center gap-2 rounded-lg bg-amber-100 p-2 text-sm text-amber-950" role="status">
+    <div class="flex flex-wrap items-center gap-2 rounded-lg bg-warn p-2 text-sm text-warn-ink" role="status">
         <span class="flex-1">Diese Serie endet am {{ dateLabel(f.original?.recurrenceUntil) }}.</span>
         @if (f.scope !== 'following' || f.recurrenceUntil === f.original?.recurrenceUntil) {
-            <button type="button" class="px-3 py-1 rounded-lg shadow bg-white hover:bg-amber-50" (click)="extendSeries()">Verlängern</button>
+            <button type="button" class="px-3 py-1 rounded-lg shadow bg-raised hover:bg-warn-soft" (click)="extendSeries()">Verlängern</button>
         } @else {
             <span>Neu bis {{ dateLabel(f.recurrenceUntil) }}, wird mit Speichern übernommen.</span>
         }
@@ -48,7 +48,7 @@
         </div>
         @if (f.recurrence !== 'none') {
             <label class="flex flex-col">Bis
-                <input class="mt-1 p-2 rounded bg-white" type="date" [ngModel]="f.recurrenceUntil" (ngModelChange)="patch.emit({ recurrenceUntil: $event })" />
+                <input class="mt-1 p-2 rounded bg-raised" type="date" [ngModel]="f.recurrenceUntil" (ngModelChange)="patch.emit({ recurrenceUntil: $event })" />
             </label>
         }
     </div>
@@ -61,7 +61,7 @@
 </div>
 @if (f.category === 'birthday') {
     <label class="flex flex-col gap-1 text-sm">Geburtsjahr (optional)
-        <input class="p-2 rounded bg-white" type="number" inputmode="numeric" min="1900" placeholder="z.B. 1996" [ngModel]="f.birthYear" (ngModelChange)="patch.emit({ birthYear: $event ?? '' })" />
+        <input class="p-2 rounded bg-raised" type="number" inputmode="numeric" min="1900" placeholder="z.B. 1996" [ngModel]="f.birthYear" (ngModelChange)="patch.emit({ birthYear: $event ?? '' })" />
         <span class="text-xs opacity-60">Dann steht im Kalender, wie alt die Person wird.</span>
     </label>
 }
@@ -75,7 +75,7 @@
                 @let creator = m.id === creatorId();
                 @let chosen = creator || f.participants.includes(m.id);
                 <button type="button" class="px-3 py-1 rounded-full text-sm transition-colors disabled:cursor-default"
-                        [class]="chosen ? 'bg-indigo-600 text-white' : 'bg-white text-indigo-800 hover:bg-fuchsia-100'"
+                        [class]="chosen ? 'bg-indigo-600 text-white' : 'bg-raised text-fg-soft hover:bg-accent-soft'"
                         [class.opacity-80]="creator" [attr.aria-pressed]="chosen"
                         [disabled]="creator || !canEditParticipants()" (click)="participantToggle.emit(m.id)"
                         [title]="creator ? 'Erstellt den Termin, nimmt immer teil' : ''">
@@ -89,14 +89,14 @@
         </span>
     </div>
 }
-<textarea class="p-2 rounded bg-white" rows="3" [ngModel]="f.description" (ngModelChange)="patch.emit({ description: $event })" placeholder="Beschreibung (optional)" aria-label="Beschreibung"></textarea>
+<textarea class="p-2 rounded bg-raised" rows="3" [ngModel]="f.description" (ngModelChange)="patch.emit({ description: $event })" placeholder="Beschreibung (optional)" aria-label="Beschreibung"></textarea>
 @if (errorText()) {
     <p class="error-box">{{ errorText() }}</p>
 }
 <!-- Stays at the bottom of the card while the fields scroll, so Speichern is always reachable -->
-<div class="sticky -bottom-4 -mx-4 -mb-4 px-4 pt-3 pb-4 flex flex-wrap gap-2 justify-end bg-gray-100 border-t border-gray-300 shadow-[0_-6px_12px_-8px_rgba(37,19,77,0.35)]">
+<div class="sticky -bottom-4 -mx-4 -mb-4 px-4 pt-3 pb-4 flex flex-wrap gap-2 justify-end bg-surface border-t border-line shadow-[0_-6px_12px_-8px_rgba(37,19,77,0.35)]">
     @if (f.original) {
-        <button class="mr-auto px-4 py-2 rounded-lg text-red-700 hover:bg-red-100 disabled:opacity-60" [disabled]="saving()" (click)="remove.emit()">Löschen</button>
+        <button class="mr-auto px-4 py-2 rounded-lg text-danger hover:bg-danger-soft disabled:opacity-60" [disabled]="saving()" (click)="remove.emit()">Löschen</button>
     }
     <button class="btn-ghost" (click)="cancel.emit()">Abbrechen</button>
     <button class="btn-primary" [disabled]="saving()" (click)="save.emit()">{{ saving() ? 'Speichert …' : 'Speichern' }}</button>

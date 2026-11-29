@@ -1,4 +1,4 @@
-<div class="min-h-screen bg-gray-300 dark:bg-gray-800 p-3 md:p-6 text-sky-950 dark:text-sky-100" [class.fill-screen]="fillsScreen()">
+<div class="min-h-screen bg-page p-3 md:p-6 text-sky-950 dark:text-sky-100" [class.fill-screen]="fillsScreen()">
     <app-page-header title="Einkaufsliste" [customTitle]="state() === 'ready'" [addLabel]="state() === 'ready' ? 'Artikel hinzufügen' : null" (add)="focusNewItem()">
         @if (state() === 'ready') {
             <app-title-picker mobileTitle ariaLabel="Einkaufsliste" [options]="listTitles()" [value]="list()?.id" (valueChange)="selectList($event)" newLabel="Neue Liste" (create)="openNewList()" />
@@ -11,10 +11,10 @@
     </app-page-header>
 
     <ng-template #listPanel>
-        <section animate.enter="anim-pop-in" class="max-w-xl mx-auto mb-4 rounded-lg bg-gray-100 dark:bg-gray-200 text-indigo-950 shadow p-4 md:p-6 flex flex-col gap-4">
+        <section animate.enter="anim-pop-in" class="max-w-xl mx-auto mb-4 rounded-lg bg-surface text-fg shadow p-4 md:p-6 flex flex-col gap-4">
             <h2 class="font-semibold text-xl">{{ panel() === 'new' ? 'Neue Einkaufsliste' : 'Liste bearbeiten' }}</h2>
             <label class="flex flex-col text-sm">Name
-                <input class="mt-1 p-2 rounded bg-white" [(ngModel)]="listName" placeholder="z. B. Wocheneinkauf" (keydown.enter)="panel() === 'new' ? createList() : saveSettings()" />
+                <input class="mt-1 p-2 rounded bg-raised" [(ngModel)]="listName" placeholder="z. B. Wocheneinkauf" (keydown.enter)="panel() === 'new' ? createList() : saveSettings()" />
             </label>
             <fieldset class="flex flex-col gap-2 text-sm">
                 <legend class="mb-1">Wer sieht die Liste?</legend>
@@ -23,7 +23,7 @@
                     <label class="flex items-center gap-2"><input type="radio" name="household" [value]="h.id" [(ngModel)]="householdChoice" /> Haushalt „{{ h.name }}“ ({{ h.memberCount }} {{ h.memberCount === 1 ? 'Mitglied' : 'Mitglieder' }})</label>
                 }
                 @if (shoppingHouseholds().length === 0) {
-                    <p class="text-gray-600">Zum Teilen im Haushalt das Modul „Einkaufsliste“ einschalten.</p>
+                    <p class="text-muted">Zum Teilen im Haushalt das Modul „Einkaufsliste“ einschalten.</p>
                 }
                 <a class="text-indigo-700 underline" routerLink="/households">Haushalte verwalten</a>
             </fieldset>
@@ -32,7 +32,7 @@
             }
             <div class="flex flex-wrap gap-2 justify-end">
                 @if (panel() === 'settings') {
-                    <button class="mr-auto px-4 py-2 rounded-lg text-red-700 hover:bg-red-100 disabled:opacity-60" [disabled]="busy()" (click)="deleteList()">Liste löschen</button>
+                    <button class="mr-auto px-4 py-2 rounded-lg text-danger hover:bg-danger-soft disabled:opacity-60" [disabled]="busy()" (click)="deleteList()">Liste löschen</button>
                 }
                 @if (lists().length > 0) {
                     <button class="btn-ghost" (click)="closePanel()">Abbrechen</button>
@@ -48,7 +48,7 @@
 
     @switch (state()) {
     @case ('error') {
-        <section class="max-w-md mx-auto mt-8 rounded-lg bg-red-200 text-red-900 shadow p-6">
+        <section class="max-w-md mx-auto mt-8 rounded-lg bg-alert text-alert-ink shadow p-6">
             <h2 class="font-semibold text-lg mb-2">Die Einkaufslisten konnten nicht geladen werden</h2>
             <p class="text-sm">{{ errorText() }}</p>
         </section>
@@ -66,9 +66,9 @@
         <div class="max-md:hidden flex flex-wrap items-center gap-2 mb-2">
             <app-select class="flex-1 min-w-48" ariaLabel="Einkaufsliste" [options]="listOptions()" [value]="list()?.id" (valueChange)="selectList($event)" />
             @if (isOwner()) {
-                <button class="px-3 py-2 rounded-lg shadow bg-gray-100 text-indigo-800 hover:bg-fuchsia-100" (click)="openSettings()">Bearbeiten</button>
+                <button class="px-3 py-2 rounded-lg shadow bg-surface text-fg-soft hover:bg-accent-soft" (click)="openSettings()">Bearbeiten</button>
             }
-            <button class="px-3 py-2 rounded-lg shadow bg-gray-100 text-indigo-800 hover:bg-fuchsia-100" [attr.aria-expanded]="dealsOpen()" (click)="showDeals(!dealsOpen())">Läden &amp; Aktionen</button>
+            <button class="px-3 py-2 rounded-lg shadow bg-surface text-fg-soft hover:bg-accent-soft" [attr.aria-expanded]="dealsOpen()" (click)="showDeals(!dealsOpen())">Läden &amp; Aktionen</button>
             <button class="px-3 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white" (click)="openNewList()">+ Neue Liste</button>
         </div>
         <div role="tablist" aria-label="Ansicht" [class]="'md:hidden mb-3 flex gap-1 rounded-full p-1 ' + glass">
@@ -109,59 +109,59 @@
             </div>
         }
 
-        <section class="rounded-lg bg-gray-100 dark:bg-gray-200 text-indigo-950 shadow p-3 md:p-4" [class.max-md:hidden]="dealsOpen()"
+        <section class="rounded-lg bg-surface text-fg shadow p-3 md:p-4" [class.max-md:hidden]="dealsOpen()"
                  [class.max-md:flex]="fillsScreen()" [class.max-md:min-h-0]="fillsScreen()" [class.max-md:flex-1]="fillsScreen()" [class.max-md:flex-col]="fillsScreen()" [class.max-md:pb-0]="fillsScreen()">
             <form class="relative flex gap-2 mb-3" (ngSubmit)="addItem()">
                 <div class="flex-1 min-w-0" (focusout)="leaveSuggestions($event)">
-                    <input #newItemInput class="w-full p-2 rounded bg-white" name="newName" [ngModel]="newName" (ngModelChange)="onNameInput($event)" (keydown)="onNameKeydown($event)" (focus)="suggestOpen.set(true)"
+                    <input #newItemInput class="w-full p-2 rounded bg-raised" name="newName" [ngModel]="newName" (ngModelChange)="onNameInput($event)" (keydown)="onNameKeydown($event)" (focus)="suggestOpen.set(true)"
                            placeholder="Artikel, z. B. Milch" aria-label="Artikel" autocomplete="off" enterkeyhint="done"
                            role="combobox" aria-controls="shopping-suggestions" [attr.aria-expanded]="showSuggestions()"
                            [attr.aria-activedescendant]="activeSuggestion() >= 0 ? 'suggestion-' + activeSuggestion() : null" />
                     @if (showSuggestions()) {
-                        <div animate.enter="anim-drop-in" animate.leave="anim-drop-out" class="absolute z-40 left-0 right-0 top-full mt-1 rounded-xl bg-white text-indigo-950 shadow-2xl ring-1 ring-black/5 overflow-hidden">
+                        <div animate.enter="anim-drop-in" animate.leave="anim-drop-out" class="absolute z-40 left-0 right-0 top-full mt-1 rounded-xl bg-raised text-fg shadow-2xl ring-1 ring-black/5 overflow-hidden">
                             <ul id="shopping-suggestions" role="listbox" aria-label="Vorschläge" class="max-h-80 overflow-y-auto py-1">
                                 @for (row of suggestionRows(); track $index; let i = $index) {
                                     <li [id]="'suggestion-' + i" role="option" [attr.aria-selected]="i === activeSuggestion()"
-                                        class="flex items-center gap-3 px-3 py-2 cursor-pointer" [class.bg-fuchsia-100]="i === activeSuggestion()"
+                                        class="flex items-center gap-3 px-3 py-2 cursor-pointer" [class.bg-accent-soft]="i === activeSuggestion()"
                                         (pointerdown)="$event.preventDefault()" (click)="choose(row)" (pointerenter)="activeSuggestion.set(i)">
                                         @if (row.kind === 'own') {
-                                            <span class="size-10 shrink-0 grid place-items-center rounded-lg bg-gray-100 text-gray-500" aria-hidden="true">↺</span>
+                                            <span class="size-10 shrink-0 grid place-items-center rounded-lg bg-surface text-faint" aria-hidden="true">↺</span>
                                             <span class="truncate">{{ row.name }}</span>
                                         } @else {
                                             @if (row.product.imageUrl) {
-                                                <img class="size-10 shrink-0 rounded-lg object-contain bg-white" [src]="row.product.imageUrl" alt="" loading="lazy" referrerpolicy="no-referrer" />
+                                                <img class="size-10 shrink-0 rounded-lg object-contain bg-raised" [src]="row.product.imageUrl" alt="" loading="lazy" referrerpolicy="no-referrer" />
                                             } @else {
-                                                <span class="size-10 shrink-0 rounded-lg bg-gray-100" aria-hidden="true"></span>
+                                                <span class="size-10 shrink-0 rounded-lg bg-surface" aria-hidden="true"></span>
                                             }
                                             <span class="min-w-0 flex flex-col">
                                                 <span class="truncate">{{ row.product.name }}</span>
                                                 @if (productDetails(row.product)) {
-                                                    <span class="truncate text-xs text-gray-500">{{ productDetails(row.product) }}</span>
+                                                    <span class="truncate text-xs text-faint">{{ productDetails(row.product) }}</span>
                                                 }
                                             </span>
                                         }
                                     </li>
                                 }
                             </ul>
-                            <p class="flex justify-between gap-2 px-3 py-1.5 border-t border-gray-100 text-xs text-gray-500">
+                            <p class="flex justify-between gap-2 px-3 py-1.5 border-t border-line-soft text-xs text-faint">
                                 <span>{{ searching() ? 'Suche Produkte…' : searchFailed() ? 'Produktsuche gerade nicht erreichbar' : '' }}</span>
                                 <span class="shrink-0">Produktdaten: <a class="underline" href="https://ch-de.openfoodfacts.org" target="_blank" rel="noopener" (pointerdown)="$event.preventDefault()">Open Food Facts</a></span>
                             </p>
                         </div>
                     }
                 </div>
-                <input class="w-20 sm:w-28 p-2 rounded bg-white" name="newQuantity" [(ngModel)]="newQuantity" placeholder="Menge" aria-label="Menge" autocomplete="off" />
+                <input class="w-20 sm:w-28 p-2 rounded bg-raised" name="newQuantity" [(ngModel)]="newQuantity" placeholder="Menge" aria-label="Menge" autocomplete="off" />
                 <button type="submit" class="px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white disabled:opacity-50" [disabled]="!newName.trim()" aria-label="Artikel hinzufügen">+</button>
             </form>
 
             @if (errorText() && panel() === 'none') {
-                <p class="mb-3 p-2 rounded bg-red-200 text-red-900 text-sm">{{ errorText() }}</p>
+                <p class="mb-3 p-2 rounded bg-alert text-alert-ink text-sm">{{ errorText() }}</p>
             }
 
             <!-- Phones: only the items scroll, the field to add one stays on top -->
             <div class="max-md:min-h-0 max-md:flex-1 max-md:overflow-y-auto max-md:overscroll-contain">
             @if (openItems().length === 0) {
-                <p class="py-6 text-center text-sm text-gray-600">
+                <p class="py-6 text-center text-sm text-muted">
                     {{ checkedItems().length > 0 ? 'Alles erledigt 🎉' : 'Die Liste ist leer.' }}
                 </p>
             }
@@ -172,9 +172,9 @@
             </ul>
 
             @if (checkedItems().length > 0) {
-                <div class="flex items-center justify-between gap-2 mt-4 mb-1 pt-3 border-t border-gray-300">
-                    <h3 class="text-sm font-semibold text-gray-600">Erledigt ({{ checkedItems().length }})</h3>
-                    <button class="px-3 py-1 rounded-lg text-sm text-red-700 hover:bg-red-100" (click)="clearChecked()">Erledigte löschen</button>
+                <div class="flex items-center justify-between gap-2 mt-4 mb-1 pt-3 border-t border-line">
+                    <h3 class="text-sm font-semibold text-muted">Erledigt ({{ checkedItems().length }})</h3>
+                    <button class="px-3 py-1 rounded-lg text-sm text-danger hover:bg-danger-soft" (click)="clearChecked()">Erledigte löschen</button>
                 </div>
                 <ul class="flex flex-col">
                     @for (item of checkedItems(); track item.id) {
@@ -192,24 +192,24 @@
     }
 
     <ng-template #row let-item>
-        <li animate.enter="anim-fade-in" class="group flex flex-wrap items-center gap-x-3 py-1.5 border-b border-gray-200 last:border-b-0">
+        <li animate.enter="anim-fade-in" class="group flex flex-wrap items-center gap-x-3 py-1.5 border-b border-line-soft last:border-b-0">
             <input type="checkbox" class="size-5 shrink-0 accent-indigo-600" [checked]="item.checked" (change)="toggle(item)" [attr.aria-label]="item.name + ' abhaken'" />
             @if (editingId() === item.id) {
                 <span class="flex-1 min-w-0 flex gap-2" (focusout)="leaveEdit($event, item)" (keydown.enter)="saveEdit(item)" (keydown.escape)="cancelEdit()">
-                    <input #editInput class="flex-1 min-w-0 p-1 rounded bg-white" [(ngModel)]="editName" aria-label="Artikel" enterkeyhint="done" />
-                    <input class="w-20 sm:w-28 p-1 rounded bg-white" [(ngModel)]="editQuantity" placeholder="Menge" aria-label="Menge" enterkeyhint="done" />
+                    <input #editInput class="flex-1 min-w-0 p-1 rounded bg-raised" [(ngModel)]="editName" aria-label="Artikel" enterkeyhint="done" />
+                    <input class="w-20 sm:w-28 p-1 rounded bg-raised" [(ngModel)]="editQuantity" placeholder="Menge" aria-label="Menge" enterkeyhint="done" />
                 </span>
             } @else {
                 <!-- Quantity and name on top ("2× Duschgel"), best price, promotion and store underneath -->
                 <div class="flex-1 min-w-0 flex flex-col py-1">
                     <button class="flex items-baseline gap-2 text-left" (click)="startEdit(item)" [attr.aria-label]="item.name + ' bearbeiten'">
-                        <span class="break-words min-w-0" [class.line-through]="item.checked" [class.text-gray-500]="item.checked">@if (quantityLabel(item.quantity); as quantity) {<span class="font-semibold mr-1">{{ quantity }}</span>}{{ item.name }}</span>
+                        <span class="break-words min-w-0" [class.line-through]="item.checked" [class.text-faint]="item.checked">@if (quantityLabel(item.quantity); as quantity) {<span class="font-semibold mr-1">{{ quantity }}</span>}{{ item.name }}</span>
                     </button>
                     @if (!item.checked && storePrices.chains().length > 0) {
                         @if (bestPrice(item); as best) {
-                            <button class="self-start flex flex-wrap items-center gap-x-1.5 mt-0.5 rounded text-xs text-gray-600 hover:text-fuchsia-700" [attr.aria-expanded]="priceOpenId() === item.id"
+                            <button class="self-start flex flex-wrap items-center gap-x-1.5 mt-0.5 rounded text-xs text-muted hover:text-fuchsia-700" [attr.aria-expanded]="priceOpenId() === item.id"
                                     (click)="togglePrices(item)" [attr.aria-label]="'Preise für ' + item.name">
-                                <span class="font-semibold text-sm text-indigo-950">{{ formatPrice(best.price) }}</span>
+                                <span class="font-semibold text-sm text-fg">{{ formatPrice(best.price) }}</span>
                                 @if (unitLabel(best); as unit) {
                                     <span>({{ unit }})</span>
                                 }
@@ -220,7 +220,7 @@
                                 <span aria-hidden="true">{{ priceOpenId() === item.id ? '▴' : '▾' }}</span>
                             </button>
                         } @else if (priceState(item)?.status === 'loading') {
-                            <span class="mt-0.5 text-xs text-gray-500" aria-label="Preise werden gesucht">Preise…</span>
+                            <span class="mt-0.5 text-xs text-faint" aria-label="Preise werden gesucht">Preise…</span>
                         }
                     }
                 </div>
@@ -229,7 +229,7 @@
             @if (priceOpenId() === item.id && !item.checked) {
                 <!-- Indented with padding, not margin: basis-full plus a margin is wider than the screen -->
                 <div animate.enter="anim-drop-in" class="basis-full min-w-0 pl-8 mt-1 mb-1">
-                    <div class="rounded-lg bg-white p-2 text-sm">
+                    <div class="rounded-lg bg-raised p-2 text-sm">
                         <ul class="flex flex-col gap-1.5">
                             @for (r of priceState(item)?.results ?? []; track r.chain) {
                                 <li class="flex items-start gap-2">
@@ -243,19 +243,19 @@
                                         <span class="shrink-0 flex flex-col items-end">
                                             <span class="font-semibold">{{ formatPrice(p.price) }}</span>
                                             @if (unitLabel(p); as unit) {
-                                                <span class="text-xs text-gray-500">{{ unit }}</span>
+                                                <span class="text-xs text-faint">{{ unit }}</span>
                                             }
                                             @if (p.promotion) {
                                                 <span class="px-1 rounded bg-red-600 text-white text-xs">{{ p.promotion }}</span>
                                             }
                                         </span>
                                     } @else {
-                                        <span class="flex-1 min-w-0 text-gray-500">{{ r.error ?? 'nichts gefunden' }}</span>
+                                        <span class="flex-1 min-w-0 text-faint">{{ r.error ?? 'nichts gefunden' }}</span>
                                     }
                                 </li>
                             }
                         </ul>
-                        <p class="mt-1 text-xs text-gray-500">Bester Treffer pro Laden, Angaben ohne Gewähr.</p>
+                        <p class="mt-1 text-xs text-faint">Bester Treffer pro Laden, Angaben ohne Gewähr.</p>
                     </div>
                 </div>
             }

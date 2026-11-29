@@ -9,7 +9,7 @@ import { errorMessage } from '../../services/error-message';
     <div class="dialog-backdrop fixed inset-0 flex items-center justify-center bg-black/40 p-3"
          animate.enter="anim-fade-in" animate.leave="anim-fade-out" (click)="closed.emit()">
       <section animate.enter="anim-dialog-in" animate.leave="anim-dialog-out"
-               class="w-full max-w-lg rounded-2xl bg-gray-100 text-indigo-950 shadow-2xl p-4 flex flex-col gap-3"
+               class="w-full max-w-lg rounded-2xl bg-surface text-fg shadow-2xl p-4 flex flex-col gap-3"
                (click)="$event.stopPropagation()">
         <h2 class="font-semibold text-xl">Erinnerungen</h2>
         <p class="text-sm">
@@ -27,19 +27,19 @@ import { errorMessage } from '../../services/error-message';
         </p>
 
         @if (!push.supported) {
-          <p class="p-2 rounded bg-amber-100 text-amber-900 text-sm">
+          <p class="p-2 rounded bg-warn text-warn-ink text-sm">
             Auf diesem Gerät sind Mitteilungen nicht möglich. Auf dem iPhone zuerst ForTwo in Safari über
             Teilen → „Zum Home-Bildschirm“ hinzufügen und von dort öffnen.
           </p>
         } @else if (loading()) {
           <p class="text-sm">Lädt …</p>
         } @else {
-          <label class="flex items-center justify-between gap-3 p-3 rounded-lg bg-white">
+          <label class="flex items-center justify-between gap-3 p-3 rounded-lg bg-raised">
             <span>Erinnerungen auf diesem Gerät</span>
             <input type="checkbox" class="size-5 accent-indigo-600" [checked]="on()" [disabled]="busy()" (change)="toggle($any($event.target))" />
           </label>
           @if (push.blocked) {
-            <p class="text-xs text-red-800">Mitteilungen sind für ForTwo blockiert. Erlaube sie in den Einstellungen des Browsers bzw. Handys.</p>
+            <p class="text-xs text-danger">Mitteilungen sind für ForTwo blockiert. Erlaube sie in den Einstellungen des Browsers bzw. Handys.</p>
           }
         }
 

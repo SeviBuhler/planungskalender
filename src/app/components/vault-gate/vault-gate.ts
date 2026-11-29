@@ -15,7 +15,7 @@ import { RecoveryCode } from '../recovery-code/recovery-code';
     @if (open()) {
       <div class="dialog-backdrop fixed inset-0 flex items-center justify-center bg-black/40 p-3"
            animate.enter="anim-fade-in" animate.leave="anim-fade-out">
-        <section class="w-full max-w-lg rounded-2xl bg-gray-100 text-indigo-950 shadow-2xl p-5 flex flex-col gap-3"
+        <section class="w-full max-w-lg rounded-2xl bg-surface text-fg shadow-2xl p-5 flex flex-col gap-3"
                  role="dialog" aria-modal="true" aria-labelledby="vault-title" animate.enter="anim-dialog-in" animate.leave="anim-dialog-out">
           @if (newCode(); as code) {
             <h2 id="vault-title" class="font-semibold text-xl">Dein Wiederherstellungscode</h2>
@@ -45,7 +45,7 @@ import { RecoveryCode } from '../recovery-code/recovery-code';
             <h2 id="vault-title" class="font-semibold text-xl">Gerät entsperren</h2>
             <p class="text-sm">Deine Daten sind verschlüsselt. Gib auf diesem Gerät einmal deinen Wiederherstellungscode ein.</p>
             <form class="flex flex-col gap-2" (ngSubmit)="unlock()">
-              <input class="p-2 rounded bg-white font-mono tracking-wider uppercase" name="code" autocomplete="off" autocapitalize="characters"
+              <input class="p-2 rounded bg-raised font-mono tracking-wider uppercase" name="code" autocomplete="off" autocapitalize="characters"
                      spellcheck="false" [(ngModel)]="code" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" aria-label="Wiederherstellungscode" />
               <div class="flex flex-wrap items-center justify-end gap-2">
                 <button class="mr-auto text-sm underline" type="button" [disabled]="busy()" (click)="startOver()">Code verloren?</button>

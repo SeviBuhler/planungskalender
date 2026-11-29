@@ -31,7 +31,7 @@ export const VIEWS: { view: CalendarView; label: string; icon: string }[] = [
         @for (option of views; track option.view) {
           <button role="menuitemradio" type="button" [attr.aria-checked]="option.view === view()" (click)="choose(option.view)"
                   [class]="'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left ' + (option.view === view()
-                    ? 'bg-brand/15 font-semibold text-brand dark:text-brand-soft' : 'text-ink hover:bg-indigo-50 dark:text-sky-100 dark:hover:bg-indigo-800')">
+                    ? 'bg-brand/15 font-semibold text-brand dark:text-brand-soft' : 'text-ink hover:bg-highlight dark:text-sky-100 dark:hover:bg-indigo-800')">
             <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path [attr.d]="option.icon" /></svg>
             {{ option.label }}
             @if (option.view === view()) { <span class="ml-auto" aria-hidden="true">✓</span> }
