@@ -50,18 +50,18 @@ import { errorMessage } from '../../services/error-message';
           <p class="text-xs text-red-800">Wer den Link kennt, sieht deine Termine. Teile ihn nicht. Erneuern macht den alten Link ungültig.</p>
           <div class="flex flex-wrap gap-2 justify-end">
             <button class="mr-auto px-4 py-2 rounded-lg text-red-700 hover:bg-red-100" (click)="remove()">Link löschen</button>
-            <button class="px-4 py-2 rounded-lg hover:bg-gray-300" (click)="renew(true)">Link erneuern</button>
+            <button class="btn-ghost" (click)="renew(true)">Link erneuern</button>
             <button class="px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white" (click)="closed.emit()">Fertig</button>
           </div>
         } @else {
           <div class="flex flex-wrap gap-2 justify-end">
-            <button class="px-4 py-2 rounded-lg hover:bg-gray-300" (click)="closed.emit()">Abbrechen</button>
+            <button class="btn-ghost" (click)="closed.emit()">Abbrechen</button>
             <button class="px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white" (click)="renew(false)">Abo-Link erstellen</button>
           </div>
         }
 
         @if (errorText()) {
-          <p class="p-2 rounded bg-red-200 text-red-900 text-sm">{{ errorText() }}</p>
+          <p class="error-box">{{ errorText() }}</p>
         }
       </section>
     </div>

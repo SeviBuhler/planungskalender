@@ -44,7 +44,7 @@ import { errorMessage } from '../../services/error-message';
         }
 
         @if (errorText()) {
-          <p class="p-2 rounded bg-red-200 text-red-900 text-sm">{{ errorText() }}</p>
+          <p class="error-box">{{ errorText() }}</p>
         }
         <div class="flex justify-end">
           <button class="px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white" (click)="closed.emit()">Fertig</button>

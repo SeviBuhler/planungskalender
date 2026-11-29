@@ -1,5 +1,5 @@
 <div class="flex justify-center place-items-center flex-col min-h-screen bg-gray-300 dark:bg-gray-800">
-    <h1 class="m-3 mb-10 p-4 flex items-center gap-4 text-[#25134D] dark:text-sky-100 font-bold text-6xl md:text-7xl">
+    <h1 class="m-3 mb-10 p-4 flex items-center gap-4 text-ink dark:text-sky-100 font-bold text-6xl md:text-7xl">
         <img class="h-12 md:h-14 w-auto" src="icons/fortwo-mark.svg" alt="" />ForTwo
     </h1>
 
@@ -7,18 +7,18 @@
         @case ('credentials') {
             @if (passkeySupported()) {
                 <button class="m-3 p-4 w-full max-w-xs rounded-lg shadow-2xl bg-indigo-600 dark:bg-indigo-700 hover:bg-fuchsia-500 text-white dark:text-sky-100 disabled:opacity-60" [disabled]="busy()" (click)="handlePasskey()">Mit Passkey anmelden</button>
-                <p class="m-3 w-full max-w-xs text-center text-[#25134D] dark:text-sky-100 text-sm">oder mit E-Mail und Passwort</p>
+                <p class="m-3 w-full max-w-xs text-center text-ink dark:text-sky-100 text-sm">oder mit E-Mail und Passwort</p>
             }
             <form class="contents" (ngSubmit)="handleLogin()">
                 <input class="m-3 p-4 w-full max-w-xs rounded-lg shadow-2xl text-center text-indigo-800 dark:text-indigo-950 bg-gray-100 dark:bg-gray-200" name="email" type="email" autocomplete="username" [(ngModel)]="email" placeholder="E-Mail" />
                 <input class="m-3 p-4 w-full max-w-xs rounded-lg shadow-2xl text-center text-indigo-800 dark:text-indigo-950 bg-gray-100 dark:bg-gray-200" name="password" type="password" autocomplete="current-password" [(ngModel)]="password" placeholder="Passwort" />
                 <button class="m-3 p-4 w-full max-w-xs rounded-lg shadow-2xl bg-indigo-600 dark:bg-indigo-700 hover:bg-fuchsia-500 text-white dark:text-sky-100 disabled:opacity-60" type="submit" [disabled]="busy()">Anmelden</button>
             </form>
-            <button class="m-1 text-sm underline text-[#25134D] dark:text-sky-100 disabled:opacity-60" [disabled]="busy()" (click)="handleForgotPassword()">Passwort vergessen?</button>
+            <button class="m-1 text-sm underline text-ink dark:text-sky-100 disabled:opacity-60" [disabled]="busy()" (click)="handleForgotPassword()">Passwort vergessen?</button>
             <a class="m-3 p-4 w-full text-center max-w-xs rounded-lg shadow-2xl bg-indigo-600 dark:bg-indigo-700 hover:bg-fuchsia-500 text-white dark:text-sky-100" routerLink="/signup">Noch kein Konto? Registrieren</a>
         }
         @case ('code') {
-            <p class="m-3 w-full max-w-xs text-center text-[#25134D] dark:text-sky-100">
+            <p class="m-3 w-full max-w-xs text-center text-ink dark:text-sky-100">
                 @switch (codePurpose()) {
                     @case ('confirm-email') { Bestätige zuerst deine E-Mail-Adresse. Wir haben dir einen Code an {{ email }} geschickt. }
                     @case ('forgot-password') { Wir haben dir einen Code an {{ email }} geschickt. Danach kannst du ein neues Passwort festlegen. }
@@ -30,22 +30,22 @@
                 <button class="m-3 p-4 w-full max-w-xs rounded-lg shadow-2xl bg-indigo-600 dark:bg-indigo-700 hover:bg-fuchsia-500 text-white dark:text-sky-100 disabled:opacity-60" type="submit" [disabled]="busy()">Bestätigen</button>
             </form>
             <button class="m-3 p-3 w-full max-w-xs rounded-lg shadow bg-gray-100 dark:bg-gray-200 text-indigo-800 dark:text-indigo-950 hover:bg-white disabled:opacity-60" [disabled]="busy()" (click)="pasteCode()">Kopierten Code einfügen</button>
-            <button class="m-3 text-sm underline text-[#25134D] dark:text-sky-100 disabled:opacity-60" [disabled]="busy()" (click)="resendCode()">Neuen Code senden</button>
-            <button class="m-3 text-sm underline text-[#25134D] dark:text-sky-100 disabled:opacity-60" (click)="backToStart()">Abbrechen</button>
+            <button class="m-3 text-sm underline text-ink dark:text-sky-100 disabled:opacity-60" [disabled]="busy()" (click)="resendCode()">Neuen Code senden</button>
+            <button class="m-3 text-sm underline text-ink dark:text-sky-100 disabled:opacity-60" (click)="backToStart()">Abbrechen</button>
         }
         @case ('totp') {
-            <p class="m-3 w-full max-w-xs text-center text-[#25134D] dark:text-sky-100">Gib den aktuellen Code aus deiner Authenticator-App ein.</p>
+            <p class="m-3 w-full max-w-xs text-center text-ink dark:text-sky-100">Gib den aktuellen Code aus deiner Authenticator-App ein.</p>
             <form class="contents" (ngSubmit)="verifyTotp()">
                 <input class="m-3 p-4 w-full max-w-xs rounded-lg shadow-2xl text-center text-2xl tracking-[0.3em] text-indigo-800 dark:text-indigo-950 bg-gray-100 dark:bg-gray-200" name="totp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" [(ngModel)]="code" placeholder="Code" />
                 <button class="m-3 p-4 w-full max-w-xs rounded-lg shadow-2xl bg-indigo-600 dark:bg-indigo-700 hover:bg-fuchsia-500 text-white dark:text-sky-100 disabled:opacity-60" type="submit" [disabled]="busy()">Bestätigen</button>
             </form>
             <button class="m-3 p-3 w-full max-w-xs rounded-lg shadow bg-gray-100 dark:bg-gray-200 text-indigo-800 dark:text-indigo-950 hover:bg-white disabled:opacity-60" [disabled]="busy()" (click)="pasteCode()">Kopierten Code einfügen</button>
-            <button class="m-3 text-sm underline text-[#25134D] dark:text-sky-100 disabled:opacity-60" (click)="backToStart()">Abbrechen</button>
+            <button class="m-3 text-sm underline text-ink dark:text-sky-100 disabled:opacity-60" (click)="backToStart()">Abbrechen</button>
         }
         @case ('offer-passkey') {
-            <p class="m-3 w-full max-w-xs text-center text-[#25134D] dark:text-sky-100">Nächstes Mal mit einem Passkey anmelden? Dann reicht Fingerabdruck, Face ID oder der Code deines Geräts, ohne E-Mail und Passwort.</p>
+            <p class="m-3 w-full max-w-xs text-center text-ink dark:text-sky-100">Nächstes Mal mit einem Passkey anmelden? Dann reicht Fingerabdruck, Face ID oder der Code deines Geräts, ohne E-Mail und Passwort.</p>
             <button class="m-3 p-4 w-full max-w-xs rounded-lg shadow-2xl bg-indigo-600 dark:bg-indigo-700 hover:bg-fuchsia-500 text-white dark:text-sky-100 disabled:opacity-60" [disabled]="busy()" (click)="setupPasskey()">Passkey einrichten</button>
-            <button class="m-3 text-sm underline text-[#25134D] dark:text-sky-100" (click)="skipPasskey()">Später</button>
+            <button class="m-3 text-sm underline text-ink dark:text-sky-100" (click)="skipPasskey()">Später</button>
         }
     }
 

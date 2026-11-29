@@ -5,6 +5,20 @@
 /* Dark mode follows the .dark class on <html>, set by ThemeService (system, light or dark) */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Brand colours of the ForTwo logo, usable as bg-brand, text-brand-soft, text-ink … */
+@theme {
+  --color-brand: #7040E8;
+  --color-brand-soft: #B590FF;
+  --color-ink: #25134D;
+}
+
+/* Building blocks used on many pages; utilities on the same element still win */
+@layer components {
+  .btn-primary { @apply px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white disabled:opacity-60; }
+  .btn-ghost { @apply px-4 py-2 rounded-lg hover:bg-gray-300; }
+  .error-box { @apply p-2 rounded bg-red-200 text-red-900 text-sm; }
+}
+
 /* Shared motion: used with Angular's animate.enter / animate.leave */
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes fade-out { to { opacity: 0; } }

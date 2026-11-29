@@ -54,7 +54,7 @@
                         <p class="text-sm">Bewahre den neuen Code sicher auf. Nach dem Speichern gilt der alte nicht mehr.</p>
                         <p class="p-3 rounded-lg bg-white font-mono text-center whitespace-nowrap overflow-x-auto select-all">{{ code }}</p>
                         <div class="flex flex-wrap gap-2">
-                            <button class="px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white disabled:opacity-60" [disabled]="busy()" (click)="saveRecoveryCode()">Neuen Code speichern</button>
+                            <button class="btn-primary" [disabled]="busy()" (click)="saveRecoveryCode()">Neuen Code speichern</button>
                             <button class="text-sm underline" (click)="newRecoveryCode.set(null)">Abbrechen</button>
                         </div>
                     } @else {
@@ -70,7 +70,7 @@
                 <p class="text-sm">{{ cryptoMessage() }}</p>
             }
             @if (cryptoError()) {
-                <p class="p-2 rounded bg-red-200 text-red-900 text-sm" role="alert">{{ cryptoError() }}</p>
+                <p class="error-box" role="alert">{{ cryptoError() }}</p>
             }
         </section>
 
@@ -89,7 +89,7 @@
                 <p class="text-sm">{{ passkeyMessage() }}</p>
             }
             @if (passkeyError()) {
-                <p class="p-2 rounded bg-red-200 text-red-900 text-sm" role="alert">{{ passkeyError() }}</p>
+                <p class="error-box" role="alert">{{ passkeyError() }}</p>
             }
 
             @if (passkeyList().length) {
@@ -118,7 +118,7 @@
                 <p class="text-xs break-all">Oder diesen Schlüssel von Hand eingeben: <span class="font-mono select-all">{{ setup.secret }}</span></p>
                 <form class="flex flex-wrap items-center gap-2" (ngSubmit)="confirmTotp()">
                     <input class="w-32 p-2 rounded bg-white text-center tracking-[0.3em]" name="totpCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" [(ngModel)]="totpCode" placeholder="Code" aria-label="Code aus der App" />
-                    <button class="px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white disabled:opacity-60" type="submit" [disabled]="busy()">Bestätigen</button>
+                    <button class="btn-primary" type="submit" [disabled]="busy()">Bestätigen</button>
                     <button class="px-4 py-2 rounded-lg shadow bg-white hover:bg-gray-200 disabled:opacity-60" type="button" [disabled]="busy()" (click)="pasteTotp()">Kopierten Code einfügen</button>
                     <button class="text-sm underline" type="button" (click)="cancelTotp()">Abbrechen</button>
                 </form>
@@ -127,15 +127,15 @@
                     @case ('none') {
                         <p class="text-sm font-semibold">Ausgeschaltet.</p>
                         <div class="flex flex-wrap gap-2">
-                            <button class="px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white disabled:opacity-60" [disabled]="busy()" (click)="setMailCode(true)">Code per E-Mail einschalten</button>
-                            <button class="px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white disabled:opacity-60" [disabled]="busy()" (click)="startTotp()">Authenticator-App einrichten</button>
+                            <button class="btn-primary" [disabled]="busy()" (click)="setMailCode(true)">Code per E-Mail einschalten</button>
+                            <button class="btn-primary" [disabled]="busy()" (click)="startTotp()">Authenticator-App einrichten</button>
                         </div>
                     }
                     @case ('mail') {
                         <p class="text-sm font-semibold">Eingeschaltet: Code per E-Mail.</p>
                         <div class="flex flex-wrap gap-2">
                             <button class="px-4 py-2 rounded-lg shadow bg-white hover:bg-gray-200 disabled:opacity-60" [disabled]="busy()" (click)="setMailCode(false)">Ausschalten</button>
-                            <button class="px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white disabled:opacity-60" [disabled]="busy()" (click)="startTotp()">Stattdessen Authenticator-App</button>
+                            <button class="btn-primary" [disabled]="busy()" (click)="startTotp()">Stattdessen Authenticator-App</button>
                         </div>
                     }
                     @case ('totp') {
@@ -143,7 +143,7 @@
                         @if (totpDisabling()) {
                             <form class="flex flex-wrap items-center gap-2" (ngSubmit)="disableTotp()">
                                 <input class="w-32 p-2 rounded bg-white text-center tracking-[0.3em]" name="totpOff" inputmode="numeric" autocomplete="one-time-code" maxlength="6" [(ngModel)]="totpCode" placeholder="Code" aria-label="Code aus der App" />
-                                <button class="px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white disabled:opacity-60" type="submit" [disabled]="busy()">Mit Code ausschalten</button>
+                                <button class="btn-primary" type="submit" [disabled]="busy()">Mit Code ausschalten</button>
                                 <button class="px-4 py-2 rounded-lg shadow bg-white hover:bg-gray-200 disabled:opacity-60" type="button" [disabled]="busy()" (click)="pasteTotp()">Kopierten Code einfügen</button>
                                 <button class="text-sm underline" type="button" (click)="cancelTotp()">Abbrechen</button>
                             </form>
@@ -159,7 +159,7 @@
                 <p class="text-sm">{{ mfaMessage() }}</p>
             }
             @if (mfaError()) {
-                <p class="p-2 rounded bg-red-200 text-red-900 text-sm" role="alert">{{ mfaError() }}</p>
+                <p class="error-box" role="alert">{{ mfaError() }}</p>
             }
         </section>
 
@@ -183,7 +183,7 @@
                 <p class="text-sm">{{ passwordMessage() }}</p>
             }
             @if (passwordError()) {
-                <p class="p-2 rounded bg-red-200 text-red-900 text-sm" role="alert">{{ passwordError() }}</p>
+                <p class="error-box" role="alert">{{ passwordError() }}</p>
             }
         </section>
     </div>

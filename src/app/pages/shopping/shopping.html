@@ -4,7 +4,7 @@
             <app-title-picker mobileTitle ariaLabel="Einkaufsliste" [options]="listTitles()" [value]="list()?.id" (valueChange)="selectList($event)" />
         }
         @if (state() === 'ready' && isOwner()) {
-            <button headerActions type="button" aria-label="Liste bearbeiten" [class]="'flex size-11 items-center justify-center rounded-full text-[#7040E8] dark:text-[#B590FF] active:scale-95 transition-transform ' + glass" (click)="openSettings()">
+            <button headerActions type="button" aria-label="Liste bearbeiten" [class]="'flex size-11 items-center justify-center rounded-full text-brand dark:text-brand-soft active:scale-95 transition-transform ' + glass" (click)="openSettings()">
                 <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z" /><path d="M13.5 6.5l4 4" /></svg>
             </button>
         }
@@ -28,19 +28,19 @@
                 <a class="text-indigo-700 underline" routerLink="/households">Haushalte verwalten</a>
             </fieldset>
             @if (errorText()) {
-                <p class="p-2 rounded bg-red-200 text-red-900 text-sm">{{ errorText() }}</p>
+                <p class="error-box">{{ errorText() }}</p>
             }
             <div class="flex flex-wrap gap-2 justify-end">
                 @if (panel() === 'settings') {
                     <button class="mr-auto px-4 py-2 rounded-lg text-red-700 hover:bg-red-100 disabled:opacity-60" [disabled]="busy()" (click)="deleteList()">Liste löschen</button>
                 }
                 @if (lists().length > 0) {
-                    <button class="px-4 py-2 rounded-lg hover:bg-gray-300" (click)="closePanel()">Abbrechen</button>
+                    <button class="btn-ghost" (click)="closePanel()">Abbrechen</button>
                 }
                 @if (panel() === 'new') {
-                    <button class="px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white disabled:opacity-60" [disabled]="busy()" (click)="createList()">Liste erstellen</button>
+                    <button class="btn-primary" [disabled]="busy()" (click)="createList()">Liste erstellen</button>
                 } @else {
-                    <button class="px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white disabled:opacity-60" [disabled]="busy()" (click)="saveSettings()">Speichern</button>
+                    <button class="btn-primary" [disabled]="busy()" (click)="saveSettings()">Speichern</button>
                 }
             </div>
         </section>
@@ -75,7 +75,7 @@
             @for (tab of tabs; track tab.deals) {
                 <button role="tab" type="button" [attr.aria-selected]="dealsOpen() === tab.deals" (click)="showDeals(tab.deals)"
                         [class]="'flex flex-1 items-center justify-center gap-1.5 rounded-full py-2 text-sm transition-colors ' + (dealsOpen() === tab.deals
-                          ? 'bg-[#7040E8] font-semibold text-white' : 'text-[#25134D] dark:text-sky-100')">
+                          ? 'bg-brand font-semibold text-white' : 'text-ink dark:text-sky-100')">
                     <svg class="size-[18px]" [attr.data-cart]="tab.deals ? null : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path [attr.d]="tab.icon" /></svg>
                     {{ tab.label }}
                     <!-- Deals added meanwhile; re-created on every change so it pops each time -->
@@ -95,7 +95,7 @@
         }
         @if (undoItem(); as item) {
             <div role="status" animate.enter="anim-pop-in" animate.leave="anim-fade-out"
-                 class="fixed inset-x-3 bottom-[calc(max(1rem,env(safe-area-inset-bottom))+5.25rem)] z-50 flex items-center gap-3 rounded-2xl bg-[#25134D] py-2 pl-4 pr-2 text-sm text-white shadow-2xl
+                 class="fixed inset-x-3 bottom-[calc(max(1rem,env(safe-area-inset-bottom))+5.25rem)] z-50 flex items-center gap-3 rounded-2xl bg-ink py-2 pl-4 pr-2 text-sm text-white shadow-2xl
                         md:inset-x-auto md:bottom-6 md:left-1/2 md:w-max md:max-w-md md:-translate-x-1/2">
                 <span class="flex flex-1 min-w-0 gap-1">✓ <b class="min-w-0 truncate">{{ quantityLabel(item.quantity) }} {{ item.name }}</b><span class="shrink-0">auf der Liste</span></span>
                 <button type="button" class="shrink-0 rounded-lg px-2 py-1.5 font-semibold text-[#C4B5FD] hover:bg-white/10" (click)="undoAdd()">Rückgängig</button>

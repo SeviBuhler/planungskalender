@@ -50,7 +50,7 @@ export const GLASS = 'bg-white/70 backdrop-blur-xl backdrop-saturate-150 shadow-
   },
   template: `
     <header class="relative z-30 flex flex-wrap max-md:flex-nowrap items-center justify-between gap-3 mb-4">
-      <h1 class="flex min-w-0 items-center gap-2 font-bold text-2xl md:text-4xl text-[#25134D] dark:text-sky-100">
+      <h1 class="flex min-w-0 items-center gap-2 font-bold text-2xl md:text-4xl text-ink dark:text-sky-100">
         <img class="h-6 md:h-8 w-auto" src="icons/fortwo-mark.svg" alt="ForTwo" />
         @if (customTitle()) {
           <span class="flex min-w-0 md:hidden"><ng-content select="[mobileTitle]" /></span>
@@ -100,20 +100,20 @@ export const GLASS = 'bg-white/70 backdrop-blur-xl backdrop-saturate-150 shadow-
       <nav [class]="'flex flex-1 gap-0.5 rounded-full p-1 ' + glass" aria-label="Module">
         @for (module of modules; track module.path) {
           <a [routerLink]="module.path" routerLinkActive #active="routerLinkActive" [attr.aria-current]="active.isActive ? 'page' : null"
-             [class]="barItem + (active.isActive ? ' bg-[#7040E8]/15 font-semibold text-[#7040E8] dark:bg-[#B590FF]/20 dark:text-[#B590FF]' : '')">
+             [class]="barItem + (active.isActive ? ' bg-brand/15 font-semibold text-brand dark:bg-brand-soft/20 dark:text-brand-soft' : '')">
             <svg class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" [innerHTML]="icons[module.icon]"></svg>
             {{ module.label }}
           </a>
         }
         <button type="button" aria-haspopup="menu" [attr.aria-expanded]="open()" data-menu (click)="toggle()"
-                [class]="barItem + (open() || inMenu() ? ' bg-[#7040E8]/15 font-semibold text-[#7040E8] dark:bg-[#B590FF]/20 dark:text-[#B590FF]' : '')">
+                [class]="barItem + (open() || inMenu() ? ' bg-brand/15 font-semibold text-brand dark:bg-brand-soft/20 dark:text-brand-soft' : '')">
           <ng-container *ngTemplateOutlet="gear" />
           Mehr
         </button>
       </nav>
       @if (addLabel()) {
         <button type="button" [attr.aria-label]="addLabel()" (click)="add.emit()"
-                class="flex size-14 shrink-0 items-center justify-center rounded-full bg-[#7040E8] text-white shadow-[0_8px_24px_rgba(112,64,232,0.45)] active:scale-95 transition-transform">
+                class="flex size-14 shrink-0 items-center justify-center rounded-full bg-brand text-white shadow-[0_8px_24px_rgba(112,64,232,0.45)] active:scale-95 transition-transform">
           <svg class="size-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
         </button>
       }
@@ -146,7 +146,7 @@ export class PageHeader {
   readonly button = BUTTON;
   readonly itemClass = ITEM;
   readonly glass = GLASS;
-  readonly barItem = 'flex flex-1 min-w-0 flex-col items-center gap-0.5 rounded-full py-1.5 text-[11px] text-[#25134D] dark:text-sky-100 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7040E8]';
+  readonly barItem = 'flex flex-1 min-w-0 flex-col items-center gap-0.5 rounded-full py-1.5 text-[11px] text-ink dark:text-sky-100 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand';
   readonly open = signal(false);
   private readonly supabase = inject(Supabase);
   private readonly router = inject(Router);

@@ -2,7 +2,7 @@
     <app-page-header title="Kalender" [mobileTitle]="mobileTitle()" addLabel="Neuer Termin" (add)="newEvent()">
         <app-view-picker headerActions [view]="view()" (viewChange)="setView($event)" />
         <ng-container menuItems>
-            <p class="px-3 pt-2 pb-1 text-xs font-semibold uppercase tracking-wider text-[#7040E8] dark:text-[#B590FF] md:hidden">Kalender</p>
+            <p class="px-3 pt-2 pb-1 text-xs font-semibold uppercase tracking-wider text-brand dark:text-brand-soft md:hidden">Kalender</p>
             <button role="menuitem" type="button" [class]="menuItem" (click)="subscribeOpen.set(true)">
                 <svg class="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1" /><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1" />
@@ -78,7 +78,7 @@
     @if (!showsToday()) {
         <!-- Phones: back to today, only once the user has paged away from it -->
         <div class="above-bar fixed inset-x-0 bottom-[calc(max(1rem,env(safe-area-inset-bottom))+5rem)] z-30 flex justify-center pointer-events-none md:hidden">
-            <button type="button" [class]="'pointer-events-auto flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold text-[#7040E8] dark:text-[#B590FF] active:scale-95 transition-transform ' + glass"
+            <button type="button" [class]="'pointer-events-auto flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold text-brand dark:text-brand-soft active:scale-95 transition-transform ' + glass"
                     (click)="goToToday()" animate.enter="anim-pop-in" animate.leave="anim-fade-out">
                 <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M9 14l-4-4 4-4" /><path d="M5 10h9a5 5 0 0 1 0 10h-2" />

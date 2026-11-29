@@ -4,13 +4,13 @@
             <app-title-picker mobileTitle ariaLabel="Finanzplan" [options]="planTitles()" [value]="plan()?.id" (valueChange)="selectPlan($event)" />
         }
         @if (state() === 'ready' && isOwner()) {
-            <button headerActions type="button" aria-label="Plan bearbeiten" [class]="'flex size-11 items-center justify-center rounded-full text-[#7040E8] dark:text-[#B590FF] active:scale-95 transition-transform ' + glass" (click)="openSettings()">
+            <button headerActions type="button" aria-label="Plan bearbeiten" [class]="'flex size-11 items-center justify-center rounded-full text-brand dark:text-brand-soft active:scale-95 transition-transform ' + glass" (click)="openSettings()">
                 <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z" /><path d="M13.5 6.5l4 4" /></svg>
             </button>
         }
         @if (state() === 'ready') {
             <ng-container menuItems>
-                <p class="px-3 pt-2 pb-1 text-xs font-semibold uppercase tracking-wider text-[#7040E8] dark:text-[#B590FF] md:hidden">Finanzen</p>
+                <p class="px-3 pt-2 pb-1 text-xs font-semibold uppercase tracking-wider text-brand dark:text-brand-soft md:hidden">Finanzen</p>
                 <button role="menuitem" type="button" [class]="menuItem" (click)="openSummary()">
                     <svg class="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>
                     <span>Zusammenfassung<span class="block text-xs opacity-60">Monat &amp; Jahr, Export</span></span>
@@ -240,19 +240,19 @@
         <a class="text-indigo-700 underline" routerLink="/households">Haushalte verwalten</a>
     </fieldset>
     @if (errorText()) {
-        <p class="p-2 rounded bg-red-200 text-red-900 text-sm">{{ errorText() }}</p>
+        <p class="error-box">{{ errorText() }}</p>
     }
     <div class="flex flex-wrap gap-2 justify-end">
         @if (panel() === 'settings') {
             <button class="mr-auto px-4 py-2 rounded-lg text-red-700 hover:bg-red-100 disabled:opacity-60" [disabled]="busy()" (click)="deletePlan()">Plan löschen</button>
         }
         @if (plans().length > 0) {
-            <button class="px-4 py-2 rounded-lg hover:bg-gray-300" (click)="closePanel()">Abbrechen</button>
+            <button class="btn-ghost" (click)="closePanel()">Abbrechen</button>
         }
         @if (panel() === 'new') {
-            <button class="px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white disabled:opacity-60" [disabled]="busy()" (click)="createPlan()">Plan erstellen</button>
+            <button class="btn-primary" [disabled]="busy()" (click)="createPlan()">Plan erstellen</button>
         } @else {
-            <button class="px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white disabled:opacity-60" [disabled]="busy()" (click)="saveSettings()">Speichern</button>
+            <button class="btn-primary" [disabled]="busy()" (click)="saveSettings()">Speichern</button>
         }
     </div>
 </ng-template>
