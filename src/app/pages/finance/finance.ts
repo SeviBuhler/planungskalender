@@ -494,7 +494,17 @@ export class Finance implements OnDestroy {
     const base = this.base;
     if (theirs && base?.planId === planId && base.budget.month === budget.month && sameBudget(theirs.budget, base.budget)) {
       const stillOpen = this.plan()?.id === planId && this.budget().month === budget.month;
-      if (!stillOpen) return this.save(planId, budget, true);
+      if (!stillOpen) {
+        // Not open any more: saved with the version just read, so a change in between still asks
+        try {
+          await this.store.save(planId, budget, theirs.version);
+          this.saveState.set('saved');
+        } catch (error) {
+          this.saveState.set('error');
+          this.errorText.set(errorMessage(error));
+        }
+        return;
+      }
       this.version = theirs.version;
       return this.save(planId, this.budget(), false, true);
     }
@@ -513,7 +523,12 @@ export class Finance implements OnDestroy {
 
   private fail(error: unknown) {
     this.planLocked.set(error instanceof BudgetLocked);
-    this.errorText.set(errorMessage(error));
+    // A private plan has no household that could share the key again (e.g. after a new recovery code)
+    this.errorText.set(
+      error instanceof BudgetLocked && this.plan() && !this.plan()!.householdId
+        ? 'Dieser Plan wurde mit einem früheren Schlüssel verschlüsselt (zum Beispiel vor einem neuen Wiederherstellungscode) und lässt sich auf diesem Konto nicht mehr öffnen. Du kannst ihn löschen.'
+        : errorMessage(error)
+    );
     this.state.set('error');
   }
 
