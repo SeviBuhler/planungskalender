@@ -2,6 +2,7 @@ import { BudgetConflict, BudgetLocked, BudgetStore } from './budget-store';
 import { MonthBudget } from './allocate';
 import { Supabase } from '../../services/supabase';
 import { Vault } from '../crypto/vault';
+import { decryptText, encryptText, isEncrypted, moduleKey, newScopeKey, scopeOf } from '../crypto/e2ee';
 
 const ME = 'user-a';
 const OTHER = 'user-b';
@@ -24,6 +25,8 @@ type Result = { data: unknown; error: { code?: string; message: string } | null 
 class FakeVault {
   scopes = new Set([PERSONAL, HOME]);
   readyCalls: boolean[] = [];
+  version = 0;
+  keysVersion = () => this.version;
   async ready(ask = false) { this.readyCalls.push(ask); }
   personalScope() { return PERSONAL; }
   hasScope(scope: string) { return this.scopes.has(scope); }
@@ -58,6 +61,7 @@ class FakeDb {
     let payload: Row | null = null;
     let single: 'one' | 'maybe' | null = null;
     let range: [number, number] | null = null;
+    let columns = '';
     const db = this;
     const run = (): Result => {
       if (db.fail) return { data: null, error: db.fail };
@@ -87,12 +91,14 @@ class FakeDb {
         result = match();
       }
       result = result.map((row) => structuredClone(row));
+      // The encrypted text only, like data->>enc in PostgREST
+      if (columns.includes('enc:data->>enc')) result = result.map(({ data, ...row }) => ({ ...row, enc: (data as { enc?: string })?.enc ?? null }));
       if (range) result = result.slice(range[0], range[1] + 1);
       if (single) return result.length ? { data: result[0], error: null } : single === 'maybe' ? { data: null, error: null } : { data: null, error: { message: 'no row' } };
       return { data: result, error: null };
     };
     const query: Record<string, unknown> = {
-      select: () => query,
+      select: (cols = '') => ((columns = cols), query),
       insert: (row: Row) => ((action = 'insert'), (payload = row), query),
       upsert: (row: Row) => ((action = 'upsert'), (payload = row), query),
       update: (row: Row) => ((action = 'update'), (payload = row), query),
@@ -324,5 +330,104 @@ describe('BudgetStore', () => {
       await store.listPlans();
       expect(enc(row['data'])).toBe('e1:personal-a:theirs');
     });
+  });
+
+  describe('moving and other devices', () => {
+    it('moves nothing when one month cannot be read', async () => {
+      db.plan('p1', 'e1:household-1:' + btoa('Plan'), HOME);
+      await store.save('p1', BUDGET, null);
+      db.month('p1', { enc: 'e1:gone:abc', month: '2026-11' });
+      await expect(store.updatePlan('p1', { householdId: null })).rejects.toBeInstanceOf(BudgetLocked);
+      expect(enc(db.row('p1', '2026-10')['data'])).toMatch(/^e1:household-1:/);
+      expect(db.tables['finance_plans'][0]['household_id']).toBe(HOME);
+    });
+
+    it('puts the months back to the old key when someone saves during the move', async () => {
+      db.plan('p1', 'e1:household-1:' + btoa('Plan'), HOME);
+      await store.save('p1', BUDGET, null);
+      await store.save('p1', { ...BUDGET, month: '2026-11' }, null);
+      // The partner saves November right after the move read it
+      const original = db.client.from;
+      let updates = 0;
+      db.client.from = (table: string) => {
+        const query = original(table) as Record<string, (...args: unknown[]) => unknown>;
+        const update = query['update'];
+        query['update'] = (...args: unknown[]) => {
+          if (table === 'month_budgets' && ++updates === 1) db.row('p1', '2026-11')['updated_at'] = 'theirs';
+          return update(...args);
+        };
+        return query;
+      };
+      await expect(store.updatePlan('p1', { householdId: null })).rejects.toBeInstanceOf(BudgetConflict);
+      db.client.from = original;
+      expect(db.tables['finance_plans'][0]['household_id']).toBe(HOME);
+      expect(enc(db.row('p1', '2026-10')['data'])).toMatch(/^e1:household-1:/);
+      expect(enc(db.row('p1', '2026-11')['data'])).toMatch(/^e1:household-1:/);
+    });
+
+    it('saves with the key of the household the plan belongs to now, also after a move on another device', async () => {
+      db.plan('p1', 'e1:personal-a:' + btoa('Plan'), null);
+      await store.listPlans();
+      db.tables['finance_plans'][0]['household_id'] = HOME;
+      await store.save('p1', BUDGET, null);
+      expect(enc(db.row('p1', '2026-10')['data'])).toMatch(/^e1:household-1:/);
+    });
+
+    it('encrypts again once a household key arrived later', async () => {
+      vault.scopes.delete(HOME);
+      db.plan('ours', 'Gemeinsam', HOME, OTHER);
+      db.month('ours', BUDGET);
+      await store.listPlans();
+      expect(db.row('ours', '2026-10')['data']).toEqual(BUDGET);
+      vault.scopes.add(HOME);
+      vault.version++;
+      await store.listPlans();
+      expect(enc(db.row('ours', '2026-10')['data'])).toMatch(/^e1:household-1:/);
+    });
+
+    it('tries again on the next listing after a failed run', async () => {
+      db.plan('p1', 'Plan', null);
+      db.month('p1', BUDGET);
+      const original = db.client.from;
+      db.client.from = (table: string) => {
+        const query = original(table) as Record<string, (...args: unknown[]) => unknown>;
+        if (table === 'month_budgets') query['range'] = () => Promise.resolve({ data: null, error: { message: 'offline' } });
+        return query;
+      };
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      await store.listPlans();
+      db.client.from = original;
+      expect(db.row('p1', '2026-10')['data']).toEqual(BUDGET);
+      await store.listPlans();
+      expect(enc(db.row('p1', '2026-10')['data'])).toMatch(/^e1:personal-a:/);
+    });
+  });
+
+  it('works with the real encryption: unreadable on the server, readable with the key', async () => {
+    const keys = new Map([[PERSONAL, await moduleKey(newScopeKey(), 'finance')]]);
+    const real = {
+      readyCalls: [],
+      ready: async () => {},
+      keysVersion: () => 0,
+      personalScope: () => PERSONAL,
+      hasScope: (scope: string) => keys.has(scope),
+      encrypt: async (_m: string, scope: string, text: string) => encryptText(keys.get(scope)!, scope, text),
+      decrypt: async (_m: string, value: string) => {
+        if (!isEncrypted(value)) return value;
+        const key = keys.get(scopeOf(value)!);
+        return key ? decryptText(key, value).catch(() => null) : null;
+      },
+    };
+    store = new BudgetStore(db as unknown as Supabase, real as unknown as Vault);
+    const plan = await store.createPlan('Geheim', null);
+    await store.save(plan.id, BUDGET, null);
+    const stored = JSON.stringify(db.tables);
+    expect(stored).not.toContain('Geheim');
+    expect(stored).not.toContain('Miete');
+    expect(stored).not.toContain('5000');
+    expect(await store.load(plan.id, '2026-10')).toEqual(BUDGET);
+    // A different key (e.g. after the recovery code was reset) cannot open it
+    keys.set(PERSONAL, await moduleKey(newScopeKey(), 'finance'));
+    await expect(store.load(plan.id, '2026-10')).rejects.toBeInstanceOf(BudgetLocked);
   });
 });

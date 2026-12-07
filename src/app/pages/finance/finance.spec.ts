@@ -558,22 +558,40 @@ describe('Finance', () => {
       expect(component.state()).toBe('ready');
     });
 
-    it('shows why a plan cannot be read, lets another plan open and the owner delete it', async () => {
+    it('shows why a plan cannot be read, lets another plan or a new one open and the owner delete it', async () => {
       store.plans.push(
         { id: 'p0', name: '🔒 Verschlüsselt', ownerId: ME, householdId: null, locked: true },
-        { id: 'p1', name: '🔒 Verschlüsselt', ownerId: ME, householdId: null, locked: true }
+        { id: 'p1', name: 'Lesbar', ownerId: ME, householdId: null }
       );
-      store.lockedPlans.add('p0');
       await create();
+      await component.selectPlan('p0');
       fixture.detectChanges();
       expect(component.state()).toBe('error');
       expect(component.errorText()).toContain('Schlüssel');
       expect(fixture.nativeElement.querySelector('app-select')).not.toBeNull();
       expect(button('Plan löschen')).toBeDefined();
 
+      button('Neuer Plan')!.click();
+      expect(component.state()).toBe('empty');
+      fixture.detectChanges();
+      expect(fixture.nativeElement.textContent).not.toContain('noch keinen Finanzplan');
+      component.closePanel();
+      await fixture.whenStable();
+      expect(component.state()).toBe('error');
+
       await component.selectPlan('p1');
       expect(component.state()).toBe('ready');
       expect(component.planLocked()).toBe(false);
+    });
+
+    it('does not offer to delete a household plan the other members may still read', async () => {
+      households.households.push({ id: 'h1', name: 'Wir zwei', inviteCode: 'A', memberCount: 2, modules: ['finance'] });
+      store.plans.push({ id: 'p0', name: '🔒 Verschlüsselt', ownerId: ME, householdId: 'h1', locked: true });
+      await create();
+      fixture.detectChanges();
+      expect(component.state()).toBe('error');
+      expect(button('Plan löschen')).toBeUndefined();
+      expect(component.budget().incomes).toEqual([]);
     });
 
     it('offers to unlock after "Später" and loads once the keys are there', async () => {

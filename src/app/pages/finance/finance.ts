@@ -216,6 +216,12 @@ export class Finance implements OnDestroy {
     }
   }
 
+  // From the error notice: a new plan when the open one cannot be read
+  newPlanInstead() {
+    this.openNewPlan();
+    this.state.set('empty');
+  }
+
   openNewPlan() {
     this.planName = '';
     this.householdChoice = 'private';
@@ -242,6 +248,9 @@ export class Finance implements OnDestroy {
   closePanel() {
     this.errorText.set('');
     this.panel.set('none');
+    // Came from the error notice: back to the plan that was open
+    const plan = this.plan();
+    if (this.state() === 'empty' && plan) void this.selectPlan(plan.id);
   }
 
   private chosenHousehold(): string | null {
@@ -326,6 +335,8 @@ export class Finance implements OnDestroy {
     if (this.state() !== 'ready') this.state.set('loading');
 
     try {
+      // Unreadable name: its months cannot be read either, and must not open as an empty month
+      if (plan.locked) throw new BudgetLocked();
       const [{ budget, carry, version }, later] = await Promise.all([this.findBudget(plan.id, month), this.store.monthsAfter(plan.id, month)]);
       if (token !== this.loadToken) return; // a newer month or plan was opened meanwhile
       // Typed in the old month while this one loaded: save that first, it may change the carry-over
