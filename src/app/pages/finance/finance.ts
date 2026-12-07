@@ -1,10 +1,11 @@
-import { Component, ElementRef, OnDestroy, computed, inject, signal } from '@angular/core';
+import { Component, ElementRef, OnDestroy, computed, effect, inject, signal, untracked } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { MonthBudget, PlannedExpense, PriorityKind, allocate, budgetFor, computedCarry, expenseTotal, resolveCarry } from '../../features/finance/allocate';
 import { currentMonth, nextMonth, previousMonth } from '../../features/finance/month';
-import { BudgetConflict, BudgetStore, FinancePlan } from '../../features/finance/budget-store';
+import { BudgetConflict, BudgetLocked, BudgetStore, FinancePlan } from '../../features/finance/budget-store';
+import { Vault } from '../../features/crypto/vault';
 import { applyChanges, monthlyChanges } from '../../features/finance/expense-changes';
 import { Household, HouseholdStore } from '../../features/households/household-store';
 import { ConfirmService } from '../../components/confirm/confirm';
@@ -55,6 +56,8 @@ export class Finance implements OnDestroy {
   readonly state = signal<ViewState>('loading');
   readonly saveState = signal<SaveState>('idle');
   readonly errorText = signal('');
+  // The open plan cannot be read on this account (household key missing, or the recovery code was reset)
+  readonly planLocked = signal(false);
   readonly panel = signal<Panel>('none');
   readonly busy = signal(false);
 
@@ -121,9 +124,33 @@ export class Finance implements OnDestroy {
   private loadToken = 0;
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  readonly vault = inject(Vault);
 
   constructor(private store: BudgetStore, private householdStore: HouseholdStore, private confirm: ConfirmService) {
     this.init();
+    // Keys arrived (unlocked after "Später", or a household key was shared): load what could not be read
+    const startVersion = this.vault.keysVersion();
+    effect(() => {
+      if (this.vault.keysVersion() === startVersion) return;
+      untracked(() => {
+        if (this.state() === 'error' || this.allPlans().some((p) => p.locked)) void this.reload();
+      });
+    });
+  }
+
+  private async reload() {
+    await this.flushSave();
+    this.state.set('loading');
+    await this.init();
+  }
+
+  // After "Später" in the encryption dialog: asks again, the plans load once the keys are there
+  async unlockVault() {
+    try {
+      await this.vault.ready(true);
+    } catch {
+      // "Später" again: the hint stays
+    }
   }
 
   ngOnDestroy() {
@@ -157,7 +184,10 @@ export class Finance implements OnDestroy {
         this.state.set('empty');
         return;
       }
-      await this.selectPlan(plans.find((p) => p.id === rememberedPlan())?.id ?? plans[0].id);
+      // A plan this account cannot read (yet) only opens when nothing else is there
+      const readable = plans.filter((p) => !p.locked);
+      const choice = readable.find((p) => p.id === rememberedPlan()) ?? readable[0] ?? plans[0];
+      await this.selectPlan(choice.id);
     } catch (error) {
       this.fail(error);
     }
@@ -240,11 +270,19 @@ export class Finance implements OnDestroy {
       const plan = this.plan();
       if (!plan || !this.planName.trim()) return;
       this.errorText.set('');
+      const householdId = this.chosenHousehold();
+      const moved = householdId !== plan.householdId;
       try {
-        await this.store.updatePlan(plan.id, { name: this.planName.trim(), householdId: this.chosenHousehold() });
+        // Moving encrypts every month with the key of the new household: typed changes go first
+        await this.flushSave();
+        // The placeholder of a name that cannot be read is not saved as the new name
+        const name = plan.locked && this.planName.trim() === plan.name ? undefined : this.planName.trim();
+        await this.store.updatePlan(plan.id, { name, householdId });
         await this.reloadLists();
         this.plan.set(this.plans().find((p) => p.id === plan.id) ?? null);
         this.panel.set('none');
+        // The months were saved again, so their versions are new
+        if (moved && this.plan()) await this.loadMonth(this.budget().month);
       } catch (error) {
         this.errorText.set(errorMessage(error));
       }
@@ -304,6 +342,7 @@ export class Finance implements OnDestroy {
       this.version = version;
       this.computedCarry.set(carry);
       this.saveState.set('idle');
+      this.planLocked.set(false);
       this.state.set('ready');
     } catch (error) {
       if (token === this.loadToken) this.fail(error);
@@ -419,6 +458,7 @@ export class Finance implements OnDestroy {
   }
 
   private fail(error: unknown) {
+    this.planLocked.set(error instanceof BudgetLocked);
     this.errorText.set(errorMessage(error));
     this.state.set('error');
   }

@@ -1,87 +1,328 @@
-import { BudgetConflict, BudgetStore } from './budget-store';
+import { BudgetConflict, BudgetLocked, BudgetStore } from './budget-store';
 import { MonthBudget } from './allocate';
 import { Supabase } from '../../services/supabase';
+import { Vault } from '../crypto/vault';
 
-const BUDGET: MonthBudget = { month: '2026-10', startBalance: 0, carryOverride: null, incomes: [], expenses: [], priorities: [] };
+const ME = 'user-a';
+const OTHER = 'user-b';
+const PERSONAL = 'personal-a';
+const HOME = 'household-1';
 
-// Records the query the store builds and answers with `result`
-class FakeSupabase {
-  steps: string[] = [];
-  result: { data: unknown; error: { code?: string; message: string } | null } = { data: [{ updated_at: 'new' }], error: null };
-  client = {
-    from: (table: string) => {
-      this.steps.push(`from:${table}`);
-      const query = {
-        insert: () => (this.steps.push('insert'), query),
-        upsert: () => (this.steps.push('upsert'), query),
-        update: () => (this.steps.push('update'), query),
-        eq: (column: string, value: string) => (this.steps.push(`eq:${column}=${value}`), query),
-        select: async (columns: string) => (this.steps.push(`select:${columns}`), this.result),
-      };
-      return query;
-    },
-  };
+const BUDGET: MonthBudget = {
+  month: '2026-10',
+  startBalance: 0,
+  carryOverride: null,
+  incomes: [{ name: 'Lohn', amount: 5000 }],
+  expenses: [{ name: 'Miete', amountPerUnit: 1800, quantity: 1 }],
+  priorities: [],
+};
+
+type Row = Record<string, unknown>;
+type Result = { data: unknown; error: { code?: string; message: string } | null };
+
+// Stands in for the vault: "encrypts" readably, but only with the scopes it holds
+class FakeVault {
+  scopes = new Set([PERSONAL, HOME]);
+  readyCalls: boolean[] = [];
+  async ready(ask = false) { this.readyCalls.push(ask); }
+  personalScope() { return PERSONAL; }
+  hasScope(scope: string) { return this.scopes.has(scope); }
+  async encrypt(_module: string, scope: string, text: string) {
+    if (!this.scopes.has(scope)) throw new Error('Schlüssel fehlt');
+    return `e1:${scope}:${btoa(encodeURIComponent(text))}`;
+  }
+  async decrypt(_module: string, value: string) {
+    if (!value.startsWith('e1:')) return value;
+    const [, scope, data] = value.split(':');
+    return this.scopes.has(scope) ? decodeURIComponent(atob(data)) : null;
+  }
 }
 
-describe('BudgetStore.save', () => {
-  let supabase: FakeSupabase;
+// In-memory tables with the parts of the Supabase query builder the store uses.
+// Every write gives the row a new updated_at, like the trigger on month_budgets.
+class FakeDb {
+  tables: Record<string, Row[]> = { finance_plans: [], month_budgets: [] };
+  log: string[] = [];
+  fail: Result['error'] = null;
+  private version = 1;
+
+  userId = async () => ME;
+
+  client = {
+    from: (table: string) => this.query(table),
+  };
+
+  private query(table: string) {
+    const filters: ((row: Row) => boolean)[] = [];
+    let action: 'select' | 'insert' | 'upsert' | 'update' | 'delete' = 'select';
+    let payload: Row | null = null;
+    let single: 'one' | 'maybe' | null = null;
+    let range: [number, number] | null = null;
+    const db = this;
+    const run = (): Result => {
+      if (db.fail) return { data: null, error: db.fail };
+      const rows = db.tables[table];
+      const match = () => rows.filter((row) => filters.every((f) => f(row)));
+      let result: Row[];
+      if (action === 'insert' || action === 'upsert') {
+        const row = { ...payload, updated_at: `v${db.version++}` } as Row;
+        if (table === 'finance_plans') {
+          row['id'] ??= `plan-${db.version}`;
+          row['owner_id'] ??= ME;
+        }
+        const existing = rows.findIndex((r) => r['plan_id'] === row['plan_id'] && r['month'] === row['month'] && table === 'month_budgets');
+        if (existing >= 0 && action === 'insert') return { data: null, error: { code: '23505', message: 'duplicate key' } };
+        if (existing >= 0) rows[existing] = row;
+        else rows.push(row);
+        db.log.push(`${action}:${table}`);
+        result = [row];
+      } else if (action === 'update') {
+        result = match();
+        for (const row of result) Object.assign(row, payload, { updated_at: `v${db.version++}` });
+        db.log.push(`update:${table}:${result.length}`);
+      } else if (action === 'delete') {
+        result = match();
+        db.tables[table] = rows.filter((row) => !result.includes(row));
+      } else {
+        result = match();
+      }
+      result = result.map((row) => structuredClone(row));
+      if (range) result = result.slice(range[0], range[1] + 1);
+      if (single) return result.length ? { data: result[0], error: null } : single === 'maybe' ? { data: null, error: null } : { data: null, error: { message: 'no row' } };
+      return { data: result, error: null };
+    };
+    const query: Record<string, unknown> = {
+      select: () => query,
+      insert: (row: Row) => ((action = 'insert'), (payload = row), query),
+      upsert: (row: Row) => ((action = 'upsert'), (payload = row), query),
+      update: (row: Row) => ((action = 'update'), (payload = row), query),
+      delete: () => ((action = 'delete'), query),
+      eq: (column: string, value: unknown) => (filters.push((row) => row[column] === value), query),
+      gt: (column: string, value: string) => (filters.push((row) => (row[column] as string) > value), query),
+      gte: (column: string, value: string) => (filters.push((row) => (row[column] as string) >= value), query),
+      lte: (column: string, value: string) => (filters.push((row) => (row[column] as string) <= value), query),
+      in: (column: string, values: unknown[]) => (filters.push((row) => values.includes(row[column])), query),
+      order: () => query,
+      limit: () => query,
+      range: (from: number, to: number) => ((range = [from, to]), query),
+      single: async () => ((single = 'one'), run()),
+      maybeSingle: async () => ((single = 'maybe'), run()),
+      then: (resolve: (value: Result) => unknown, reject: (error: unknown) => unknown) => Promise.resolve().then(run).then(resolve, reject),
+    };
+    return query;
+  }
+
+  plan(id: string, name: string, householdId: string | null, ownerId = ME) {
+    this.tables['finance_plans'].push({ id, name, owner_id: ownerId, household_id: householdId, updated_at: `v${this.version++}` });
+  }
+
+  month(planId: string, data: unknown) {
+    const month = (data as { month?: string }).month ?? '2026-10';
+    this.tables['month_budgets'].push({ plan_id: planId, month, data, updated_at: `v${this.version++}` });
+  }
+
+  row(planId: string, month: string) {
+    return this.tables['month_budgets'].find((r) => r['plan_id'] === planId && r['month'] === month)!;
+  }
+}
+
+describe('BudgetStore', () => {
+  let db: FakeDb;
+  let vault: FakeVault;
   let store: BudgetStore;
+  const enc = (data: unknown) => (data as { enc: string }).enc;
 
   beforeEach(() => {
-    supabase = new FakeSupabase();
-    store = new BudgetStore(supabase as unknown as Supabase);
+    db = new FakeDb();
+    vault = new FakeVault();
+    store = new BudgetStore(db as unknown as Supabase, vault as unknown as Vault);
   });
 
-  it('updates only the version that was loaded and returns the new one', async () => {
-    expect(await store.save('p1', BUDGET, 'v1')).toBe('new');
-    expect(supabase.steps).toEqual(['from:month_budgets', 'update', 'eq:plan_id=p1', 'eq:month=2026-10', 'eq:updated_at=v1', 'select:updated_at']);
+  describe('save', () => {
+    beforeEach(() => db.plan('p1', 'e1:personal-a:x', null));
+
+    it('saves the month encrypted with the personal key of a private plan', async () => {
+      const version = await store.save('p1', BUDGET, null);
+      const row = db.row('p1', '2026-10');
+      expect(row['updated_at']).toBe(version);
+      expect(enc(row['data'])).toMatch(/^e1:personal-a:/);
+      expect(JSON.stringify(row['data'])).not.toContain('Miete');
+      expect(await store.load('p1', '2026-10')).toEqual(BUDGET);
+      expect(vault.readyCalls).toContain(true); // saving may ask for the recovery code
+    });
+
+    it('uses the household key for a household plan', async () => {
+      db.plan('p2', 'e1:household-1:x', HOME);
+      await store.save('p2', BUDGET, null);
+      expect(enc(db.row('p2', '2026-10')['data'])).toMatch(/^e1:household-1:/);
+    });
+
+    it('updates only the version that was loaded and reports conflicts', async () => {
+      const v1 = await store.save('p1', BUDGET, null);
+      const v2 = await store.save('p1', { ...BUDGET, startBalance: 10 }, v1);
+      expect(v2).not.toBe(v1);
+      await expect(store.save('p1', BUDGET, v1)).rejects.toBeInstanceOf(BudgetConflict);
+      await expect(store.save('p1', BUDGET, null)).rejects.toBeInstanceOf(BudgetConflict);
+      await store.save('p1', { ...BUDGET, startBalance: 99 }, v1, true);
+      expect((await store.load('p1', '2026-10'))!.startBalance).toBe(99);
+    });
+
+    it('passes other errors on', async () => {
+      db.fail = { code: '42501', message: 'permission denied' };
+      await expect(store.save('p1', BUDGET, 'v1')).rejects.toMatchObject({ message: 'permission denied' });
+    });
+
+    it('does not save without the key of the household', async () => {
+      db.plan('p2', 'e1:household-2:x', 'household-2');
+      await expect(store.save('p2', BUDGET, null)).rejects.toThrow('Schlüssel fehlt');
+      expect(db.tables['month_budgets']).toEqual([]);
+    });
   });
 
-  it('creates a month that was not saved yet', async () => {
-    await store.save('p1', BUDGET, null);
-    expect(supabase.steps).toContain('insert');
+  describe('reading', () => {
+    it('reads months saved before encryption as they are', async () => {
+      db.plan('p1', 'Alt', null);
+      db.month('p1', { ...BUDGET, month: '2026-09' });
+      // Older shape: one income number instead of the list
+      db.month('p1', { month: '2026-10', startBalance: 0, income: 3000, expenses: [], priorities: [] });
+      vault.scopes.clear(); // no key needed for plain months
+      const { budgets, version } = await store.loadForEditing('p1', '2026-10');
+      expect(budgets.map((b) => b.month)).toEqual(['2026-09', '2026-10']);
+      expect(budgets[1].incomes).toEqual([{ name: 'Einnahme', amount: 3000 }]);
+      expect(version).toBe(db.row('p1', '2026-10')['updated_at']);
+    });
+
+    it('reports a month whose key is missing instead of showing it empty', async () => {
+      db.plan('p2', 'x', 'household-2');
+      db.month('p2', { enc: 'e1:household-2:abc' });
+      await expect(store.loadUntil('p2', '2026-12')).rejects.toBeInstanceOf(BudgetLocked);
+      await expect(store.loadVersioned('p2', '2026-10')).rejects.toBeInstanceOf(BudgetLocked);
+    });
+
+    it('takes the month from the row, not from inside the encrypted data', async () => {
+      db.plan('p1', 'x', null);
+      await store.save('p1', BUDGET, null);
+      db.row('p1', '2026-10')['month'] = '2026-11';
+      expect((await store.loadVersioned('p1', '2026-11'))!.budget.month).toBe('2026-11');
+    });
+
+    it('lists the saved months after a month without needing the keys', async () => {
+      db.plan('p1', 'x', null);
+      db.month('p1', { enc: 'e1:gone:x', month: '2026-12' });
+      db.month('p1', { enc: 'e1:gone:x', month: '2026-08' });
+      expect(await store.monthsAfter('p1', '2026-10')).toEqual(['2026-12']);
+      expect(await store.latestMonth('p1')).toBe('2026-12');
+    });
   });
 
-  it('overwrites when forced', async () => {
-    await store.save('p1', BUDGET, 'v1', true);
-    expect(supabase.steps).toContain('upsert');
-    expect(supabase.steps).not.toContain('eq:updated_at=v1');
+  describe('plans', () => {
+    it('creates plans with an encrypted name and lists them readable', async () => {
+      const plan = await store.createPlan('Haushaltskasse', HOME);
+      expect(plan).toMatchObject({ name: 'Haushaltskasse', householdId: HOME });
+      expect(db.tables['finance_plans'][0]['name']).toMatch(/^e1:household-1:/);
+      expect((await store.listPlans()).map((p) => p.name)).toEqual(['Haushaltskasse']);
+    });
+
+    it('shows a plan whose household key is missing as locked', async () => {
+      db.plan('p9', 'e1:household-2:abc', 'household-2', OTHER);
+      const [plan] = await store.listPlans();
+      expect(plan.locked).toBe(true);
+      expect(plan.name).toContain('Verschlüsselt');
+    });
+
+    it('encrypts every month with the new key when a plan moves to a household', async () => {
+      const plan = await store.createPlan('Ferien', null);
+      await store.save(plan.id, BUDGET, null);
+      await store.save(plan.id, { ...BUDGET, month: '2026-11' }, null);
+      await store.updatePlan(plan.id, { name: 'Ferien', householdId: HOME });
+      const rows = db.tables['month_budgets'];
+      expect(rows.map((r) => enc(r['data']).split(':')[1])).toEqual([HOME, HOME]);
+      expect(db.tables['finance_plans'][0]).toMatchObject({ household_id: HOME });
+      expect(db.tables['finance_plans'][0]['name']).toMatch(/^e1:household-1:/);
+      // Saved later with the household key as well
+      const { version } = await store.loadForEditing(plan.id, '2026-10');
+      await store.save(plan.id, { ...BUDGET, startBalance: 5 }, version);
+      expect(enc(db.row(plan.id, '2026-10')['data'])).toMatch(/^e1:household-1:/);
+      expect((await store.load(plan.id, '2026-11'))!.expenses[0].name).toBe('Miete');
+    });
+
+    it('keeps the name when only the household changes', async () => {
+      const plan = await store.createPlan('Auto', HOME);
+      await store.updatePlan(plan.id, { householdId: null });
+      expect(db.tables['finance_plans'][0]['name']).toMatch(/^e1:personal-a:/);
+      expect((await store.listPlans())[0].name).toBe('Auto');
+    });
+
+    it('does not move a plan whose months cannot be read', async () => {
+      db.plan('p1', 'e1:personal-a:' + btoa('Alt'), null);
+      db.month('p1', { enc: 'e1:old-scope:abc' });
+      await expect(store.updatePlan('p1', { name: 'Alt', householdId: HOME })).rejects.toBeInstanceOf(BudgetLocked);
+      expect(db.tables['finance_plans'][0]['household_id']).toBeNull();
+    });
   });
 
-  it('reports a conflict when nothing matched or the month was created meanwhile', async () => {
-    supabase.result = { data: [], error: null };
-    await expect(store.save('p1', BUDGET, 'v1')).rejects.toBeInstanceOf(BudgetConflict);
-    supabase.result = { data: null, error: { code: '23505', message: 'duplicate key' } };
-    await expect(store.save('p1', BUDGET, null)).rejects.toBeInstanceOf(BudgetConflict);
-  });
+  describe('encrypting existing data', () => {
+    it('encrypts plain plans and months once, with the key they belong to', async () => {
+      db.plan('mine', 'Privat', null);
+      db.plan('ours', 'Gemeinsam', HOME, OTHER);
+      db.month('mine', BUDGET);
+      db.month('ours', { ...BUDGET, month: '2026-11' });
 
-  it('passes other errors on', async () => {
-    supabase.result = { data: null, error: { code: '42501', message: 'permission denied' } };
-    await expect(store.save('p1', BUDGET, 'v1')).rejects.toMatchObject({ message: 'permission denied' });
-  });
-});
+      const plans = await store.listPlans();
+      expect(plans.map((p) => p.name)).toEqual(['Privat', 'Gemeinsam']);
+      const [mine, ours] = db.tables['finance_plans'];
+      expect(mine['name']).toMatch(/^e1:personal-a:/);
+      expect(ours['name']).toBe('Gemeinsam'); // only the owner changes the plan itself
+      expect(enc(db.row('mine', '2026-10')['data'])).toMatch(/^e1:personal-a:/);
+      expect(enc(db.row('ours', '2026-11')['data'])).toMatch(/^e1:household-1:/);
+      expect((await store.load('ours', '2026-11'))).toEqual({ ...BUDGET, month: '2026-11' });
 
-// Chainable read query that records its steps and resolves to `result`
-function readSupabase(result: { data: unknown; error: null | { message: string } }) {
-  const steps: string[] = [];
-  const query: Record<string, unknown> = {};
-  for (const step of ['select', 'eq', 'gt', 'lte', 'order']) query[step] = (...args: unknown[]) => (steps.push(`${step}:${args.filter((a) => typeof a === 'string').join('=')}`), query);
-  query['maybeSingle'] = async () => (steps.push('maybeSingle'), result);
-  query['then'] = (resolve: (value: unknown) => unknown) => Promise.resolve(result).then(resolve);
-  return { steps, supabase: { client: { from: (table: string) => (steps.push(`from:${table}`), query) } } as unknown as Supabase };
-}
+      // Once per app start
+      db.log = [];
+      await store.listPlans();
+      expect(db.log).toEqual([]);
+    });
 
-describe('BudgetStore months after', () => {
-  it('lists the saved months after a month, oldest first', async () => {
-    const { steps, supabase } = readSupabase({ data: [{ month: '2026-12' }, { month: '2027-02' }], error: null });
-    expect(await new BudgetStore(supabase).monthsAfter('p1', '2026-10')).toEqual(['2026-12', '2027-02']);
-    expect(steps).toEqual(['from:month_budgets', 'select:month', 'eq:plan_id=p1', 'gt:month=2026-10', 'order:month']);
-  });
+    it('moves months of a plan that left its household to the personal key', async () => {
+      db.plan('p1', 'e1:household-1:' + btoa('Plan'), null); // owner left the household
+      db.month('p1', { enc: `e1:household-1:${btoa(encodeURIComponent(JSON.stringify(BUDGET)))}` });
+      await store.listPlans();
+      expect(db.tables['finance_plans'][0]['name']).toMatch(/^e1:personal-a:/);
+      expect(enc(db.row('p1', '2026-10')['data'])).toMatch(/^e1:personal-a:/);
+    });
 
-  it('loads one month with its version, or null', async () => {
-    const { steps, supabase } = readSupabase({ data: { data: BUDGET, updated_at: 'v7' }, error: null });
-    expect(await new BudgetStore(supabase).loadVersioned('p1', '2026-10')).toEqual({ budget: BUDGET, version: 'v7' });
-    expect(steps).toEqual(['from:month_budgets', 'select:data, updated_at', 'eq:plan_id=p1', 'eq:month=2026-10', 'maybeSingle']);
-    expect(await new BudgetStore(readSupabase({ data: null, error: null }).supabase).loadVersioned('p1', '2026-11')).toBeNull();
+    it('leaves alone what it cannot read or whose key is missing', async () => {
+      db.plan('p2', 'Fremd', 'household-2', OTHER);
+      db.month('p2', BUDGET);
+      db.plan('p3', 'e1:gone:x', null);
+      db.month('p3', { enc: 'e1:gone:x' });
+      await store.listPlans();
+      expect(db.row('p2', '2026-10')['data']).toEqual(BUDGET);
+      expect(enc(db.row('p3', '2026-10')['data'])).toBe('e1:gone:x');
+      expect(db.tables['finance_plans'][1]['name']).toBe('e1:gone:x');
+    });
+
+    it('does not overwrite a month saved meanwhile', async () => {
+      db.plan('p1', 'Plan', null);
+      db.month('p1', BUDGET);
+      const row = db.row('p1', '2026-10');
+      // Someone saves right after the upgrade read the row
+      const original = db.client.from;
+      let sawMonths = false;
+      db.client.from = (table: string) => {
+        const query = original(table) as Record<string, (...args: unknown[]) => unknown>;
+        if (table === 'month_budgets' && !sawMonths) {
+          sawMonths = true;
+          const range = query['range'];
+          query['range'] = (...args: unknown[]) => {
+            const result = range(...args) as PromiseLike<Result>;
+            return { then: (ok: (r: Result) => unknown, bad: (e: unknown) => unknown) => Promise.resolve(result).then((r) => { row['updated_at'] = 'theirs'; row['data'] = { enc: 'e1:personal-a:theirs' }; return r; }).then(ok, bad) };
+          };
+        }
+        return query;
+      };
+      await store.listPlans();
+      expect(enc(row['data'])).toBe('e1:personal-a:theirs');
+    });
   });
 });

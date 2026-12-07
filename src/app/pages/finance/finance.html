@@ -25,6 +25,16 @@
         <section class="max-w-md mx-auto mt-8 rounded-lg bg-alert text-alert-ink shadow p-6">
             <h2 class="font-semibold text-lg mb-2">Die Finanzdaten konnten nicht geladen werden</h2>
             <p class="text-sm">{{ errorText() }}</p>
+            @if (vault.dismissed()) {
+                <button class="mt-4 btn-primary" (click)="unlockVault()">Jetzt entsperren</button>
+            }
+            @if (plans().length > 1) {
+                <!-- Another plan can still be opened when this one cannot be read -->
+                <app-select class="mt-4 block" ariaLabel="Finanzplan" [options]="planOptions()" [value]="plan()?.id" (valueChange)="selectPlan($event)" />
+            }
+            @if (planLocked() && isOwner()) {
+                <button class="mt-4 btn-ghost" [disabled]="busy()" (click)="deletePlan()">Plan löschen</button>
+            }
         </section>
     }
     @case ('loading') {

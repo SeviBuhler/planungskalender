@@ -199,24 +199,25 @@
         </app-option-card>
 
         <!-- Verschlüsselung -->
-        <app-option-card heading="Verschlüsselung" summary="Damit nur du und dein Haushalt deine Termine lesen können"
+        <app-option-card heading="Verschlüsselung" summary="Damit nur du und dein Haushalt deine Termine und Finanzen lesen können"
                          [status]="vault.state() === 'ready' ? 'An' : ''" [statusOn]="true"
                          [open]="isOpen('encryption')" (openChange)="setOpen('encryption', $event)">
             <svg icon class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
 
             <div class="flex flex-col gap-2 text-sm">
                 <p>
-                    <b>Was ist das?</b> ForTwo verwandelt deine Termine schon auf deinem Gerät in eine Geheimschrift, bevor sie im Internet
+                    <b>Was ist das?</b> ForTwo verwandelt deine Termine und Finanzpläne schon auf deinem Gerät in eine Geheimschrift, bevor sie im Internet
                     gespeichert werden. Auf dem Server liegt dann nur ein unlesbarer Zeichensalat.
                 </p>
                 <p>
-                    <b>Wofür ist das gut?</b> Selbst wer an die gespeicherten Daten kommt, auch wir als Betreiber, kann deine Termine nicht lesen
-                    (ausser jemand schaltet unten „Titel zeigen“ ein).
-                    Lesen können sie nur du und die Mitglieder des Haushalts, mit dem du einen Termin teilst.
+                    <b>Wofür ist das gut?</b> Selbst wer an die gespeicherten Daten kommt, auch wir als Betreiber, kann deine Termine und Finanzen nicht lesen
+                    (bei Terminen ausser jemand schaltet unten „Titel zeigen“ ein).
+                    Lesen können sie nur du und die Mitglieder des Haushalts, mit dem du einen Termin oder Finanzplan teilst.
                 </p>
                 <p>
                     <b>Was ist verschlüsselt?</b> Titel und Beschreibung deiner Termine. Datum, Uhrzeit, Kategorie, Wiederholung und Erinnerung bleiben lesbar, damit
-                    Kalender und Erinnerungen funktionieren. Finanzen und Einkaufslisten sind noch nicht verschlüsselt.
+                    Kalender und Erinnerungen funktionieren. Bei den Finanzen sind der Name des Plans und alle Beträge und Positionen
+                    verschlüsselt, lesbar bleiben nur die Monate, in denen etwas gespeichert ist. Einkaufslisten sind noch nicht verschlüsselt.
                 </p>
             </div>
 

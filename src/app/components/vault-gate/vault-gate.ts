@@ -32,7 +32,7 @@ import { RecoveryCode } from '../recovery-code/recovery-code';
           } @else if (vault.state() === 'setup') {
             <h2 id="vault-title" class="font-semibold text-xl">Daten verschlüsseln</h2>
             <p class="text-sm">
-              ForTwo verschlüsselt deine Termine jetzt auf deinem Gerät, bevor sie gespeichert werden. In der Datenbank liegt
+              ForTwo verschlüsselt deine Termine und Finanzpläne jetzt auf deinem Gerät, bevor sie gespeichert werden. In der Datenbank liegt
               nur noch unlesbarer Text, niemand sonst kann ihn lesen, auch der Betreiber nicht. Mitglieder deiner Haushalte
               sehen gemeinsame Einträge wie bisher.
             </p>

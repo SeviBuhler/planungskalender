@@ -1,8 +1,8 @@
 import { Injectable } from '@angular/core';
 import { Supabase } from '../../services/supabase';
+import { Vault } from '../crypto/vault';
 import { MonthBudget, normalizeBudget } from './allocate';
 
-// A plan without household is private: only its owner can see it
 // Someone else saved the month since it was loaded
 export class BudgetConflict extends Error {
   constructor() {
@@ -11,11 +11,22 @@ export class BudgetConflict extends Error {
   }
 }
 
+// The key of the plan's household has not reached this account yet
+export class BudgetLocked extends Error {
+  constructor() {
+    super('Dieser Plan ist verschlüsselt und der Schlüssel des Haushalts fehlt auf diesem Konto noch. Er wird freigegeben, sobald ein anderes Mitglied ForTwo öffnet.');
+    this.name = 'BudgetLocked';
+  }
+}
+
+// A plan without household is private: only its owner can see it
 export interface FinancePlan {
   id: string;
   name: string;
   ownerId: string;
   householdId: string | null;
+  // The name could not be decrypted (household key missing)
+  locked?: boolean;
 }
 
 interface PlanRow {
@@ -25,50 +36,90 @@ interface PlanRow {
   household_id: string | null;
 }
 
-const PLAN_COLUMNS = 'id, name, owner_id, household_id';
+// month_budgets.data: the whole month as encrypted JSON, or a plain month saved before encryption
+interface SealedData {
+  enc: string;
+}
+type StoredData = SealedData | (MonthBudget & Record<string, unknown>);
 
-function toPlan(row: PlanRow): FinancePlan {
-  return { id: row.id, name: row.name, ownerId: row.owner_id, householdId: row.household_id };
+interface MonthRow {
+  plan_id: string;
+  month: string;
+  data: StoredData;
+  updated_at: string;
 }
 
-// Plans and their monthly budgets live in Supabase; RLS decides who sees which plan
+const PLAN_COLUMNS = 'id, name, owner_id, household_id';
+const LOCKED_NAME = '🔒 Verschlüsselt';
+// Supabase returns at most 1000 rows per request
+const PAGE_SIZE = 1000;
+
+function isSealed(data: StoredData | null | undefined): data is SealedData {
+  return !!data && typeof (data as SealedData).enc === 'string';
+}
+
+// Plan names and months are encrypted with the key of the plan's household, or with the owner's
+// personal key for a private plan (only the owner can see it). Plan ids, months, household and
+// owner stay readable for the server. Months saved before encryption are still read as they are
+// and encrypted once in the background (see encryptExisting).
 @Injectable({
   providedIn: 'root'
 })
 export class BudgetStore {
-  constructor(private supabase: Supabase) {}
+  // Household of each plan the store has seen, to know the key a month is saved with
+  private households = new Map<string, string | null>();
+  private migration: { userId: string; done: Promise<void> } | null = null;
+
+  constructor(private supabase: Supabase, private vault: Vault) {}
 
   userId(): Promise<string | null> {
     return this.supabase.userId();
   }
 
   async listPlans(): Promise<FinancePlan[]> {
+    await this.vault.ready();
+    await this.encryptOnce();
     const { data, error } = await this.supabase.client.from('finance_plans').select(PLAN_COLUMNS).order('created_at');
     if (error) throw error;
-    return (data as PlanRow[]).map(toPlan);
+    return Promise.all((data as PlanRow[]).map((row) => this.toPlan(row)));
   }
 
   async createPlan(name: string, householdId: string | null): Promise<FinancePlan> {
+    await this.vault.ready(true);
     const { data, error } = await this.supabase.client
       .from('finance_plans')
-      .insert({ name, household_id: householdId })
+      .insert({ name: await this.vault.encrypt('finance', this.scope(householdId), name), household_id: householdId })
       .select(PLAN_COLUMNS)
       .single();
     if (error) throw error;
-    return toPlan(data as PlanRow);
+    return this.toPlan(data as PlanRow);
   }
 
+  // Moving a plan to another household (or to private) encrypts its months with the new key first;
+  // until the plan itself has moved, the owner can still read both.
   async updatePlan(id: string, changes: { name?: string; householdId?: string | null }): Promise<void> {
-    const row: Partial<PlanRow> = {};
-    if (changes.name !== undefined) row.name = changes.name;
+    await this.vault.ready(true);
+    const current = await this.planRow(id);
+    const householdId = changes.householdId === undefined ? current.household_id : changes.householdId;
+    const scope = this.scope(householdId);
+    if (householdId !== current.household_id) await this.reencryptMonths(id, scope);
+    let name = changes.name;
+    if (name === undefined) {
+      const plain = await this.vault.decrypt('finance', current.name);
+      if (plain === null) throw new BudgetLocked();
+      name = plain;
+    }
+    const row: Partial<PlanRow> = { name: await this.vault.encrypt('finance', scope, name) };
     if (changes.householdId !== undefined) row.household_id = changes.householdId;
     const { error } = await this.supabase.client.from('finance_plans').update(row).eq('id', id);
     if (error) throw error;
+    this.households.set(id, householdId);
   }
 
   async deletePlan(id: string): Promise<void> {
     const { error } = await this.supabase.client.from('finance_plans').delete().eq('id', id);
     if (error) throw error;
+    this.households.delete(id);
   }
 
   // The newest saved month, or the newest up to `until` (YYYY-MM, inclusive)
@@ -92,6 +143,7 @@ export class BudgetStore {
 
   // One saved month with its version, for save()
   async loadVersioned(planId: string, month: string): Promise<{ budget: MonthBudget; version: string } | null> {
+    await this.vault.ready();
     const { data, error } = await this.supabase.client
       .from('month_budgets')
       .select('data, updated_at')
@@ -99,10 +151,11 @@ export class BudgetStore {
       .eq('month', month)
       .maybeSingle();
     if (error) throw error;
-    return data ? { budget: normalizeBudget(data.data as MonthBudget), version: data.updated_at as string } : null;
+    return data ? { budget: await this.open(data.data as StoredData, month), version: data.updated_at as string } : null;
   }
 
   async load(planId: string, month: string): Promise<MonthBudget | null> {
+    await this.vault.ready();
     const { data, error } = await this.supabase.client
       .from('month_budgets')
       .select('data')
@@ -110,20 +163,21 @@ export class BudgetStore {
       .eq('month', month)
       .maybeSingle();
     if (error) throw error;
-    return data ? normalizeBudget(data.data as MonthBudget) : null;
+    return data ? this.open(data.data as StoredData, month) : null;
   }
 
   // All saved months from `from` to `to` (YYYY-MM, inclusive), oldest first
   async loadRange(planId: string, from: string, to: string): Promise<MonthBudget[]> {
+    await this.vault.ready();
     const { data, error } = await this.supabase.client
       .from('month_budgets')
-      .select('data')
+      .select('month, data')
       .eq('plan_id', planId)
       .gte('month', from)
       .lte('month', to)
       .order('month');
     if (error) throw error;
-    return (data as { data: MonthBudget }[]).map((row) => normalizeBudget(row.data));
+    return Promise.all((data as { month: string; data: StoredData }[]).map((row) => this.open(row.data, row.month)));
   }
 
   // All saved months up to `to` (YYYY-MM, inclusive), oldest first: the carry-over runs through all of them
@@ -133,6 +187,7 @@ export class BudgetStore {
 
   // Like loadUntil, plus the version of the month `to` itself (null: not saved yet), for save()
   async loadForEditing(planId: string, to: string): Promise<{ budgets: MonthBudget[]; version: string | null }> {
+    await this.vault.ready();
     const { data, error } = await this.supabase.client
       .from('month_budgets')
       .select('month, data, updated_at')
@@ -140,20 +195,25 @@ export class BudgetStore {
       .lte('month', to)
       .order('month');
     if (error) throw error;
-    const rows = data as { month: string; data: MonthBudget; updated_at: string }[];
-    return { budgets: rows.map((row) => normalizeBudget(row.data)), version: rows.find((row) => row.month === to)?.updated_at ?? null };
+    const rows = data as { month: string; data: StoredData; updated_at: string }[];
+    return {
+      budgets: await Promise.all(rows.map((row) => this.open(row.data, row.month))),
+      version: rows.find((row) => row.month === to)?.updated_at ?? null,
+    };
   }
 
   // Saves a month only if nobody else saved it since `version` was loaded (null: it did not exist yet).
   // `force` overwrites whatever is there. Returns the new version.
   async save(planId: string, budget: MonthBudget, version: string | null, force = false): Promise<string> {
+    await this.vault.ready(true);
+    const sealed = await this.seal(await this.householdOf(planId), budget);
     const db = this.supabase.client.from('month_budgets');
-    const row = { plan_id: planId, month: budget.month, data: budget };
+    const row = { plan_id: planId, month: budget.month, data: sealed };
     const request = force
       ? db.upsert(row, { onConflict: 'plan_id,month' })
       : version === null
         ? db.insert(row)
-        : db.update({ data: budget }).eq('plan_id', planId).eq('month', budget.month).eq('updated_at', version);
+        : db.update({ data: sealed }).eq('plan_id', planId).eq('month', budget.month).eq('updated_at', version);
     const { data, error } = await request.select('updated_at');
     // Created by someone else meanwhile
     if (error?.code === '23505') throw new BudgetConflict();
@@ -161,5 +221,138 @@ export class BudgetStore {
     const saved = (data as { updated_at: string }[] | null)?.[0];
     if (!saved) throw new BudgetConflict(); // changed by someone else meanwhile
     return saved.updated_at;
+  }
+
+  // ---- Encryption ----
+
+  // The key a plan's content belongs to: its household, or the personal key of the owner
+  private scope(householdId: string | null): string {
+    return householdId ?? this.vault.personalScope();
+  }
+
+  private async toPlan(row: PlanRow): Promise<FinancePlan> {
+    this.households.set(row.id, row.household_id);
+    const name = await this.vault.decrypt('finance', row.name);
+    const plan: FinancePlan = { id: row.id, name: name ?? LOCKED_NAME, ownerId: row.owner_id, householdId: row.household_id };
+    return name === null ? { ...plan, locked: true } : plan;
+  }
+
+  private async planRow(id: string): Promise<PlanRow> {
+    const { data, error } = await this.supabase.client.from('finance_plans').select(PLAN_COLUMNS).eq('id', id).single();
+    if (error) throw error;
+    return data as PlanRow;
+  }
+
+  private async householdOf(planId: string): Promise<string | null> {
+    if (!this.households.has(planId)) this.households.set(planId, (await this.planRow(planId)).household_id);
+    return this.households.get(planId)!;
+  }
+
+  private async seal(householdId: string | null, budget: MonthBudget): Promise<SealedData> {
+    return { enc: await this.vault.encrypt('finance', this.scope(householdId), JSON.stringify(budget)) };
+  }
+
+  // The month of the row counts, not the one inside the encrypted data
+  private async open(data: StoredData, month: string): Promise<MonthBudget> {
+    if (!isSealed(data)) return { ...normalizeBudget(data as MonthBudget), month };
+    const text = await this.vault.decrypt('finance', data.enc);
+    if (text === null) throw new BudgetLocked();
+    return { ...normalizeBudget(JSON.parse(text) as MonthBudget), month };
+  }
+
+  // All months of a plan with the key of `scope`, before the plan moves there
+  private async reencryptMonths(planId: string, scope: string) {
+    for (const row of await this.monthRows([planId])) {
+      if (isSealed(row.data) && row.data.enc.startsWith(`e1:${scope}:`)) continue;
+      const budget = await this.open(row.data, row.month);
+      const { data, error } = await this.supabase.client
+        .from('month_budgets')
+        .update({ data: { enc: await this.vault.encrypt('finance', scope, JSON.stringify(budget)) } })
+        .eq('plan_id', planId)
+        .eq('month', row.month)
+        .eq('updated_at', row.updated_at)
+        .select('updated_at');
+      if (error) throw error;
+      if (!(data as unknown[] | null)?.length) throw new BudgetConflict();
+    }
+  }
+
+  private async monthRows(planIds: string[]): Promise<MonthRow[]> {
+    const rows: MonthRow[] = [];
+    if (!planIds.length) return rows;
+    for (let offset = 0; ; offset += PAGE_SIZE) {
+      const { data, error } = await this.supabase.client
+        .from('month_budgets')
+        .select('plan_id, month, data, updated_at')
+        .in('plan_id', planIds)
+        .order('plan_id')
+        .order('month')
+        .range(offset, offset + PAGE_SIZE - 1);
+      if (error) throw error;
+      rows.push(...(data as MonthRow[]));
+      if (data.length < PAGE_SIZE) break;
+    }
+    return rows;
+  }
+
+  // Once per login and app start, before the plans are shown
+  private encryptOnce(): Promise<void> {
+    return (async () => {
+      const userId = await this.userId();
+      if (!userId) return;
+      if (this.migration?.userId !== userId) {
+        this.households.clear();
+        this.migration = {
+          userId,
+          done: this.encryptExisting(userId).catch((error) => console.error('Finanzen verschlüsseln fehlgeschlagen', error)),
+        };
+      }
+      await this.migration.done;
+    })();
+  }
+
+  // Plans and months saved before encryption, or with the key of a household the plan has left
+  // (e.g. the owner left the household), are encrypted with the key they belong to now.
+  // A month someone saved meanwhile is left alone: their save is encrypted already.
+  private async encryptExisting(userId: string): Promise<void> {
+    const db = this.supabase.client;
+    const { data, error } = await db.from('finance_plans').select(PLAN_COLUMNS);
+    if (error) throw error;
+    const targets = new Map<string, string>();
+    for (const plan of data as PlanRow[]) {
+      // Private plans of others are never visible; the check keeps it that way should RLS change
+      if (plan.household_id === null && plan.owner_id !== userId) continue;
+      const scope = this.scope(plan.household_id);
+      if (!this.vault.hasScope(scope)) continue;
+      targets.set(plan.id, scope);
+      // Only the owner may change the plan itself
+      if (plan.owner_id !== userId || plan.name.startsWith(`e1:${scope}:`)) continue;
+      const name = await this.vault.decrypt('finance', plan.name);
+      if (name === null) continue;
+      const { error: nameError } = await db
+        .from('finance_plans')
+        .update({ name: await this.vault.encrypt('finance', scope, name) })
+        .eq('id', plan.id)
+        .eq('name', plan.name);
+      if (nameError) throw nameError;
+    }
+
+    for (const row of await this.monthRows([...targets.keys()])) {
+      const scope = targets.get(row.plan_id)!;
+      if (isSealed(row.data) && row.data.enc.startsWith(`e1:${scope}:`)) continue;
+      let budget: MonthBudget;
+      try {
+        budget = await this.open(row.data, row.month);
+      } catch {
+        continue; // key missing or unreadable: stays as it is
+      }
+      const { error: saveError } = await db
+        .from('month_budgets')
+        .update({ data: { enc: await this.vault.encrypt('finance', scope, JSON.stringify(budget)) } })
+        .eq('plan_id', row.plan_id)
+        .eq('month', row.month)
+        .eq('updated_at', row.updated_at);
+      if (saveError) throw saveError;
+    }
   }
 }
