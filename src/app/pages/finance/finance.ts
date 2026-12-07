@@ -37,6 +37,20 @@ function parseField(field: string, value: string | number | null): string | numb
   return Number(value) || 0;
 }
 
+// Compares two months by content; key order does not matter, nor the computed carry-over
+// (startBalance is worked out again on every load, a carry-over set by hand is carryOverride)
+function sameBudget(a: MonthBudget, b: MonthBudget): boolean {
+  a = { ...a, startBalance: 0 };
+  b = { ...b, startBalance: 0 };
+  const canonical = (value: unknown): unknown =>
+    Array.isArray(value)
+      ? value.map(canonical)
+      : value && typeof value === 'object'
+        ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonical((value as Record<string, unknown>)[key])]))
+        : value;
+  return JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
+}
+
 function emptyBudget(month: string): MonthBudget {
   return { month, startBalance: 0, carryOverride: null, incomes: [], expenses: [], priorities: [] };
 }
@@ -121,6 +135,9 @@ export class Finance implements OnDestroy {
   private saving: Promise<void> = Promise.resolve();
   // Version of the open month on the server (null: not saved yet), to notice changes by others
   private version: string | null = null;
+  // The open month as it is on the server at `version`, to tell a real change by someone else
+  // from the same month only encrypted again (e.g. after moving the plan)
+  private base: { planId: string; budget: MonthBudget } | null = null;
   private loadToken = 0;
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -373,6 +390,7 @@ export class Finance implements OnDestroy {
       this.followingNote.set('');
       this.followingError.set('');
       this.version = version;
+      this.base = version === null ? null : { planId: plan.id, budget };
       this.computedCarry.set(carry);
       this.saveState.set('idle');
       this.planLocked.set(false);
@@ -461,14 +479,17 @@ export class Finance implements OnDestroy {
     return this.saving;
   }
 
-  private async save(planId: string, budget: MonthBudget, force = false): Promise<void> {
+  private async save(planId: string, budget: MonthBudget, force = false, retried = false): Promise<void> {
     try {
       const version = await this.store.save(planId, budget, this.version, force);
       // The version belongs to the open month; it only changes while that month is open
-      if (this.plan()?.id === planId && this.budget().month === budget.month) this.version = version;
+      if (this.plan()?.id === planId && this.budget().month === budget.month) {
+        this.version = version;
+        this.base = { planId, budget };
+      }
       this.saveState.set('saved');
     } catch (error) {
-      if (error instanceof BudgetConflict && !force) return this.resolveConflict(planId, budget);
+      if (error instanceof BudgetConflict && !force) return this.resolveConflict(planId, budget, retried);
       this.saveState.set('error');
       this.errorText.set(errorMessage(error));
     }
@@ -476,7 +497,16 @@ export class Finance implements OnDestroy {
 
   // Someone else saved this month meanwhile (household plan): keep one of the two versions.
   // Closing the question keeps mine, so nothing typed is lost by accident.
-  private async resolveConflict(planId: string, budget: MonthBudget): Promise<void> {
+  private async resolveConflict(planId: string, budget: MonthBudget, retried = false): Promise<void> {
+    // Same content, only saved again (encrypted with another key): no one else changed anything
+    const theirs = retried ? null : await this.store.loadVersioned(planId, budget.month).catch(() => null);
+    const base = this.base;
+    if (theirs && base?.planId === planId && base.budget.month === budget.month && sameBudget(theirs.budget, base.budget)) {
+      const stillOpen = this.plan()?.id === planId && this.budget().month === budget.month;
+      if (!stillOpen) return this.save(planId, budget, true);
+      this.version = theirs.version;
+      return this.save(planId, this.budget(), false, true);
+    }
     const loadTheirs = await this.confirm.ask(
       `Jemand anderes hat ${this.monthLabel()} inzwischen geändert. Die neue Version laden (deine letzten Änderungen gehen verloren) oder deine behalten und die andere überschreiben?`,
       'Neue Version laden',

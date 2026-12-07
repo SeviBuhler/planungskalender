@@ -716,6 +716,33 @@ describe('Finance', () => {
       expect(store.plans[0]).toMatchObject({ name: 'Budget', householdId: null });
     });
 
+    it('does not ask when the month was only encrypted again and the version could not be read', async () => {
+      store.plans.push({ id: 'p0', name: 'Budget', ownerId: ME, householdId: null });
+      store.saveAsOther('p0', BUDGET);
+      await create();
+      const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'ask');
+      // Same content saved again (e.g. re-encrypted) without this page learning the new version
+      store.versions.set('p0/2026-10', 'reencrypted');
+      component.addIncome();
+      await vi.advanceTimersByTimeAsync(1000);
+      await component.flushSave();
+      expect(confirm).not.toHaveBeenCalled();
+      expect(component.saveState()).toBe('saved');
+      expect(store.rows.get('p0/2026-10')?.incomes.length).toBe(BUDGET.incomes.length + 1);
+    });
+
+    it('still asks when someone else really changed the month', async () => {
+      store.plans.push({ id: 'p0', name: 'Budget', ownerId: ME, householdId: null });
+      store.saveAsOther('p0', BUDGET);
+      await create();
+      const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(false);
+      store.saveAsOther('p0', { ...BUDGET, carryOverride: 777 });
+      component.addIncome();
+      await vi.advanceTimersByTimeAsync(1000);
+      await component.flushSave();
+      expect(confirm).toHaveBeenCalledTimes(1);
+    });
+
     it('does not save the placeholder of an unreadable name as the new name', async () => {
       store.plans.push({ id: 'p0', name: '🔒 Verschlüsselt', ownerId: ME, householdId: null, locked: true });
       await create();
