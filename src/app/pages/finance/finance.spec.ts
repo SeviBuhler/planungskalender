@@ -743,6 +743,23 @@ describe('Finance', () => {
       expect(confirm).toHaveBeenCalledTimes(1);
     });
 
+    it('still asks about a change by someone else after the plan settings were saved', async () => {
+      households.households.push({ id: 'h1', name: 'Wir zwei', inviteCode: 'A', memberCount: 2, modules: ['finance'] });
+      store.plans.push({ id: 'p0', name: 'Budget', ownerId: ME, householdId: 'h1' });
+      store.saveAsOther('p0', BUDGET);
+      await create();
+      const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+      store.saveAsOther('p0', { ...BUDGET, incomes: [{ name: 'Lohn', amount: 9999 }] });
+      component.openSettings();
+      component.planName = 'Neu';
+      await component.saveSettings();
+      component.addIncome();
+      await vi.advanceTimersByTimeAsync(1000);
+      await component.flushSave();
+      expect(confirm).toHaveBeenCalledTimes(1);
+      expect(component.budget().incomes).toEqual([{ name: 'Lohn', amount: 9999 }]);
+    });
+
     it('does not save the placeholder of an unreadable name as the new name', async () => {
       store.plans.push({ id: 'p0', name: '🔒 Verschlüsselt', ownerId: ME, householdId: null, locked: true });
       await create();

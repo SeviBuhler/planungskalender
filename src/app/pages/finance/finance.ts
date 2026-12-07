@@ -305,21 +305,12 @@ export class Finance implements OnDestroy {
       const householdId = this.chosenHousehold();
       // The placeholder of a name that cannot be read is not saved as the new name
       const name = plan.locked && this.planName.trim() === plan.name ? undefined : this.planName.trim();
-      const month = this.budget().month;
       // A move encrypts every month again with the key of the new household. It runs in the save
-      // queue: typed changes are saved before it, and changes typed meanwhile wait for it and are
-      // then saved with the month's new version instead of asking about someone else's change.
+      // queue: typed changes are saved before it, and changes typed meanwhile wait for it. Their
+      // version is then out of date, but the content on the server is the same, so the conflict
+      // check saves them without asking (and still asks when someone else changed the month).
       await this.flushSave();
-      const move = this.saving.then(async () => {
-        try {
-          await this.store.updatePlan(plan.id, { name, householdId, fromHouseholdId: plan.householdId });
-        } finally {
-          // Also after a failed move: the months may have been saved again (and back)
-          if (this.plan()?.id === plan.id && this.budget().month === month) {
-            this.version = await this.store.loadVersioned(plan.id, month).then((saved) => saved?.version ?? null, () => this.version);
-          }
-        }
-      });
+      const move = this.saving.then(() => this.store.updatePlan(plan.id, { name, householdId, fromHouseholdId: plan.householdId }));
       this.saving = move.catch(() => {});
       try {
         await move;

@@ -331,7 +331,7 @@ export class BudgetStore {
     return !!(data as unknown[] | null)?.length;
   }
 
-  // Encrypted months only need their prefix to tell the key; the whole month is loaded when needed
+  // A month saved before encryption has no encrypted text; its whole data is fetched only to encrypt it
   private async fullData(row: MonthRow): Promise<StoredData> {
     if (row.enc) return { enc: row.enc };
     const { data, error } = await this.supabase.client
@@ -414,10 +414,13 @@ export class BudgetStore {
     }
 
     const rows = await this.monthRows([...targets.keys()]);
+    // Moved on another device meanwhile: that device encrypts its months
+    const { data: now, error: nowError } = await db.from('finance_plans').select(PLAN_COLUMNS);
+    if (nowError) throw nowError;
+    const scopeNow = new Map((now as PlanRow[]).map((plan) => [plan.id, this.scope(plan.household_id)]));
     for (const [planId, scope] of targets) {
       try {
-        // Moved on another device meanwhile: that device encrypts its months
-        if (this.scope((await this.planRow(planId)).household_id) !== scope) continue;
+        if (scopeNow.get(planId) !== scope) continue;
         await this.encryptPlanMonths(planId, scope, rows.filter((row) => row.plan_id === planId));
       } catch (monthError) {
         failed ??= monthError;
