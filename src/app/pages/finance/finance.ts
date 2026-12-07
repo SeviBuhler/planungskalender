@@ -294,17 +294,25 @@ export class Finance implements OnDestroy {
       // then saved with the month's new version instead of asking about someone else's change.
       await this.flushSave();
       const move = this.saving.then(async () => {
-        await this.store.updatePlan(plan.id, { name, householdId });
-        if (this.plan()?.id === plan.id && this.budget().month === month) {
-          this.version = (await this.store.loadVersioned(plan.id, month))?.version ?? null;
+        try {
+          await this.store.updatePlan(plan.id, { name, householdId, fromHouseholdId: plan.householdId });
+        } finally {
+          // Also after a failed move: the months may have been saved again (and back)
+          if (this.plan()?.id === plan.id && this.budget().month === month) {
+            this.version = await this.store.loadVersioned(plan.id, month).then((saved) => saved?.version ?? null, () => this.version);
+          }
         }
       });
       this.saving = move.catch(() => {});
       try {
         await move;
+        this.panel.set('none');
+      } catch (error) {
+        this.errorText.set(errorMessage(error));
+      }
+      try {
         await this.reloadLists();
         this.plan.set(this.plans().find((p) => p.id === plan.id) ?? null);
-        this.panel.set('none');
       } catch (error) {
         this.errorText.set(errorMessage(error));
       }

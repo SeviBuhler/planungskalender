@@ -53,6 +53,7 @@ const PLAN_COLUMNS = 'id, name, owner_id, household_id';
 const LOCKED_NAME = '🔒 Verschlüsselt';
 // Supabase returns at most 1000 rows per request
 const PAGE_SIZE = 1000;
+const CHANGED_ELSEWHERE = 'Der Plan wurde inzwischen auf einem anderen Gerät geändert. Bitte die Seite neu laden und nochmals versuchen.';
 
 function isSealed(data: StoredData | null | undefined): data is SealedData {
   return !!data && typeof (data as SealedData).enc === 'string';
@@ -95,9 +96,12 @@ export class BudgetStore {
 
   // Moving a plan to another household (or to private) encrypts its months with the new key first;
   // until the plan itself has moved, the owner can still read both.
-  async updatePlan(id: string, changes: { name?: string; householdId?: string | null }): Promise<void> {
+  // `fromHouseholdId`: where the plan was when the form opened; if another device moved it since,
+  // nothing is changed here, so that move is not undone
+  async updatePlan(id: string, changes: { name?: string; householdId?: string | null; fromHouseholdId?: string | null }): Promise<void> {
     await this.vault.ready(true);
     const current = await this.planRow(id);
+    if (changes.fromHouseholdId !== undefined && changes.fromHouseholdId !== current.household_id) throw new Error(CHANGED_ELSEWHERE);
     const householdId = changes.householdId === undefined ? current.household_id : changes.householdId;
     const scope = this.scope(householdId);
     const moves = householdId !== current.household_id;
@@ -116,7 +120,7 @@ export class BudgetStore {
       .eq('id', id)
       .eq('name', current.name)
       .select('id');
-    const failed = error ?? (!(data as unknown[] | null)?.length ? new Error('Der Plan wurde inzwischen auf einem anderen Gerät geändert. Bitte nochmals versuchen.') : null);
+    const failed = error ?? (!(data as unknown[] | null)?.length ? new Error(CHANGED_ELSEWHERE) : null);
     if (failed) {
       // The months go back to the key of where the plan still is
       if (moves) await this.repairMonths(id);

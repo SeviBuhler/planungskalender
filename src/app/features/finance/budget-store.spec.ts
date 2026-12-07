@@ -426,6 +426,14 @@ describe('BudgetStore', () => {
       expect(plan['household_id']).toBe(HOME);
     });
 
+    it('changes nothing when the plan is no longer where the form opened it', async () => {
+      db.plan('p1', 'e1:personal-a:' + btoa('Plan'), null);
+      await store.save('p1', BUDGET, null);
+      await expect(store.updatePlan('p1', { name: 'Neu', householdId: HOME, fromHouseholdId: HOME })).rejects.toThrow('anderen Gerät');
+      expect(db.tables['finance_plans'][0]['household_id']).toBeNull();
+      expect(enc(db.row('p1', '2026-10')['data'])).toMatch(/^e1:personal-a:/);
+    });
+
     it('leaves the months of a plan that moved on another device during the upgrade', async () => {
       db.plan('p1', 'e1:personal-a:' + btoa('Plan'), null);
       const household = `e1:household-1:${btoa(encodeURIComponent(JSON.stringify(BUDGET)))}`;

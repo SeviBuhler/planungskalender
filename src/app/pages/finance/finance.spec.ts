@@ -25,7 +25,7 @@ class FakeBudgetStore {
   // Plans whose months cannot be read on this account; an error for the next listPlans
   lockedPlans = new Set<string>();
   listError: Error | null = null;
-  updates: { id: string; changes: { name?: string; householdId?: string | null } }[] = [];
+  updates: { id: string; changes: { name?: string; householdId?: string | null; fromHouseholdId?: string | null } }[] = [];
   async userId() { return ME; }
   async listPlans() {
     const error = this.listError;
@@ -38,13 +38,15 @@ class FakeBudgetStore {
     this.plans.push(plan);
     return plan;
   }
-  async updatePlan(id: string, changes: { name?: string; householdId?: string | null }) {
+  async updatePlan(id: string, changes: { name?: string; householdId?: string | null; fromHouseholdId?: string | null }) {
     this.updates.push({ id, changes });
+    const { fromHouseholdId, ...plain } = changes;
+    if (fromHouseholdId !== undefined && fromHouseholdId !== this.plans.find((p) => p.id === id)?.householdId) throw new Error('anderen Gerät');
     // Moving encrypts the months again, which gives them new versions
-    if (changes.householdId !== undefined && changes.householdId !== this.plans.find((p) => p.id === id)?.householdId) {
+    if (plain.householdId !== undefined && plain.householdId !== this.plans.find((p) => p.id === id)?.householdId) {
       for (const key of this.versions.keys()) if (key.startsWith(id + '/')) this.versions.set(key, `moved${this.nextVersion++}`);
     }
-    this.plans = this.plans.map((p) => (p.id === id ? { ...p, ...changes } : p));
+    this.plans = this.plans.map((p) => (p.id === id ? { ...p, ...plain } : p));
   }
   async deletePlan(id: string) { this.plans = this.plans.filter((p) => p.id !== id); }
   async latestMonth(planId: string, until = '9999-12') {
@@ -675,6 +677,43 @@ describe('Finance', () => {
       expect(component.saveState()).toBe('saved');
       expect(store.rows.get('p1/2026-10')?.incomes).toEqual([{ name: '', amount: 300 }]);
       expect(store.plans[0].householdId).toBe('h9');
+    });
+
+    it('does not ask about someone else after a failed move that saved the months again', async () => {
+      households.households.push({ id: 'h9', name: 'Wir zwei', inviteCode: 'X', memberCount: 2, modules: ['finance'] });
+      await create();
+      await createPlan('Mein Budget');
+      component.addIncome();
+      await vi.advanceTimersByTimeAsync(1000);
+      const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'ask');
+      store.updatePlan = async (id) => {
+        for (const key of store.versions.keys()) if (key.startsWith(id + '/')) store.versions.set(key, `back${key}`);
+        throw new Error('offline');
+      };
+      component.openSettings();
+      component.householdChoice = 'h9';
+      await component.saveSettings();
+      expect(component.errorText()).toBe('offline');
+      component.closePanel();
+      component.setItem('incomes', 0, 'amount', '50');
+      await vi.advanceTimersByTimeAsync(1000);
+      await component.flushSave();
+      expect(confirm).not.toHaveBeenCalled();
+      expect(store.rows.get('p1/2026-10')?.incomes).toEqual([{ name: '', amount: 50 }]);
+    });
+
+    it('tells where the plan was when the form opened, so a move elsewhere is not undone', async () => {
+      households.households.push({ id: 'h9', name: 'Wir zwei', inviteCode: 'X', memberCount: 2, modules: ['finance'] });
+      store.plans.push({ id: 'p0', name: 'Budget', ownerId: ME, householdId: 'h9' });
+      await create();
+      component.openSettings();
+      // Moved to private on another device meanwhile
+      store.plans[0] = { ...store.plans[0], householdId: null };
+      component.planName = 'Neu';
+      await component.saveSettings();
+      expect(store.updates[0].changes.fromHouseholdId).toBe('h9');
+      expect(component.errorText()).toContain('anderen Gerät');
+      expect(store.plans[0]).toMatchObject({ name: 'Budget', householdId: null });
     });
 
     it('does not save the placeholder of an unreadable name as the new name', async () => {
