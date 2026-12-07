@@ -1,8 +1,10 @@
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { Finance } from './finance';
-import { BudgetConflict, BudgetStore, FinancePlan } from '../../features/finance/budget-store';
+import { BudgetConflict, BudgetLocked, BudgetStore, FinancePlan } from '../../features/finance/budget-store';
+import { Vault } from '../../features/crypto/vault';
 import { ConfirmService } from '../../components/confirm/confirm';
 import { Household, HouseholdStore } from '../../features/households/household-store';
 import { MonthBudget } from '../../features/finance/allocate';
@@ -20,15 +22,31 @@ class FakeBudgetStore {
   rows = new Map<string, MonthBudget>();
   private nextId = 1;
 
+  // Plans whose months cannot be read on this account; an error for the next listPlans
+  lockedPlans = new Set<string>();
+  listError: Error | null = null;
+  updates: { id: string; changes: { name?: string; householdId?: string | null; fromHouseholdId?: string | null } }[] = [];
   async userId() { return ME; }
-  async listPlans() { return [...this.plans]; }
+  async listPlans() {
+    const error = this.listError;
+    this.listError = null;
+    if (error) throw error;
+    return [...this.plans];
+  }
   async createPlan(name: string, householdId: string | null) {
     const plan = { id: `p${this.nextId++}`, name, ownerId: ME, householdId };
     this.plans.push(plan);
     return plan;
   }
-  async updatePlan(id: string, changes: { name?: string; householdId?: string | null }) {
-    this.plans = this.plans.map((p) => (p.id === id ? { ...p, ...changes } : p));
+  async updatePlan(id: string, changes: { name?: string; householdId?: string | null; fromHouseholdId?: string | null }) {
+    this.updates.push({ id, changes });
+    const { fromHouseholdId, ...plain } = changes;
+    if (fromHouseholdId !== undefined && fromHouseholdId !== this.plans.find((p) => p.id === id)?.householdId) throw new Error('anderen Gerät');
+    // Moving encrypts the months again, which gives them new versions
+    if (plain.householdId !== undefined && plain.householdId !== this.plans.find((p) => p.id === id)?.householdId) {
+      for (const key of this.versions.keys()) if (key.startsWith(id + '/')) this.versions.set(key, `moved${this.nextVersion++}`);
+    }
+    this.plans = this.plans.map((p) => (p.id === id ? { ...p, ...plain } : p));
   }
   async deletePlan(id: string) { this.plans = this.plans.filter((p) => p.id !== id); }
   async latestMonth(planId: string, until = '9999-12') {
@@ -57,6 +75,7 @@ class FakeBudgetStore {
   saves: { month: string; version: string | null; force: boolean }[] = [];
   private nextVersion = 1;
   async loadForEditing(planId: string, to: string) {
+    if (this.lockedPlans.has(planId)) throw new BudgetLocked();
     return { budgets: await this.loadUntil(planId, to), version: this.versions.get(`${planId}/${to}`) ?? null };
   }
   async save(planId: string, budget: MonthBudget, version: string | null = null, force = false) {
@@ -91,6 +110,7 @@ const BUDGET: MonthBudget = {
 describe('Finance', () => {
   let store: FakeBudgetStore;
   let households: FakeHouseholdStore;
+  let vault: { keysVersion: ReturnType<typeof signal<number>>; dismissed: ReturnType<typeof signal<boolean>>; ready: (ask?: boolean) => Promise<void> };
   let fixture: ComponentFixture<Finance>;
   let component: Finance;
 
@@ -101,6 +121,7 @@ describe('Finance', () => {
         provideRouter([]),
         { provide: BudgetStore, useValue: store },
         { provide: HouseholdStore, useValue: households },
+        { provide: Vault, useValue: vault },
       ],
     }).compileComponents();
     fixture = TestBed.createComponent(Finance);
@@ -122,6 +143,7 @@ describe('Finance', () => {
     localStorage.clear();
     store = new FakeBudgetStore();
     households = new FakeHouseholdStore();
+    vault = { keysVersion: signal(0), dismissed: signal(false), ready: async () => {} };
   });
 
   afterEach(() => vi.useRealTimers());
@@ -520,6 +542,230 @@ describe('Finance', () => {
       component.setItem('expenses', 0, 'amountPerUnit', 1450);
       fixture.detectChanges();
       expect(offer()).toBeUndefined();
+    });
+  });
+
+  describe('encryption', () => {
+    const buttons = () => [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')];
+    const button = (text: string) => buttons().find((b) => b.textContent?.includes(text));
+
+    it('opens a readable plan instead of a remembered one whose key is missing', async () => {
+      store.plans.push(
+        { id: 'locked', name: '🔒 Verschlüsselt', ownerId: 'user-b', householdId: null, locked: true },
+        { id: 'ok', name: 'Mein Budget', ownerId: ME, householdId: null }
+      );
+      localStorage.setItem('financeSelectedPlan', 'locked');
+      await create();
+      expect(component.plan()?.id).toBe('ok');
+      expect(component.state()).toBe('ready');
+    });
+
+    it('shows why a plan cannot be read, lets another plan or a new one open and the owner delete it', async () => {
+      store.plans.push(
+        { id: 'p0', name: '🔒 Verschlüsselt', ownerId: ME, householdId: null, locked: true },
+        { id: 'p1', name: 'Lesbar', ownerId: ME, householdId: null }
+      );
+      await create();
+      await component.selectPlan('p0');
+      fixture.detectChanges();
+      expect(component.state()).toBe('error');
+      expect(component.errorText()).toContain('Schlüssel');
+      expect(fixture.nativeElement.querySelector('app-select')).not.toBeNull();
+      expect(button('Plan löschen')).toBeDefined();
+
+      button('Neuer Plan')!.click();
+      expect(component.state()).toBe('empty');
+      fixture.detectChanges();
+      expect(fixture.nativeElement.textContent).not.toContain('noch keinen Finanzplan');
+      component.closePanel();
+      await vi.waitFor(() => expect(component.state()).toBe('error'));
+      expect(component.panel()).toBe('none');
+
+      await component.selectPlan('p1');
+      expect(component.state()).toBe('ready');
+      expect(component.planLocked()).toBe(false);
+    });
+
+    it('does not offer to delete a household plan the other members may still read', async () => {
+      households.households.push({ id: 'h1', name: 'Wir zwei', inviteCode: 'A', memberCount: 2, modules: ['finance'] });
+      store.plans.push({ id: 'p0', name: '🔒 Verschlüsselt', ownerId: ME, householdId: 'h1', locked: true });
+      await create();
+      fixture.detectChanges();
+      expect(component.state()).toBe('error');
+      expect(button('Plan löschen')).toBeUndefined();
+      expect(component.budget().incomes).toEqual([]);
+    });
+
+    it('offers to unlock after "Später" and loads once the keys are there', async () => {
+      store.plans.push({ id: 'p0', name: 'Mein Budget', ownerId: ME, householdId: null });
+      store.listError = new Error('Die Verschlüsselung ist auf diesem Gerät noch nicht entsperrt.');
+      const ready = vi.spyOn(vault, 'ready');
+      vault.dismissed.set(true);
+      await create();
+      fixture.detectChanges();
+      expect(component.state()).toBe('error');
+
+      button('Jetzt entsperren')!.click();
+      await fixture.whenStable();
+      expect(ready).toHaveBeenCalledWith(true);
+
+      // The vault reports the keys
+      vault.dismissed.set(false);
+      vault.keysVersion.update((v) => v + 1);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      await vi.waitFor(() => expect(component.state()).toBe('ready'));
+      expect(component.plan()?.id).toBe('p0');
+    });
+
+    it('does not reload a readable page when a key arrives', async () => {
+      store.plans.push({ id: 'p0', name: 'Mein Budget', ownerId: ME, householdId: null });
+      await create();
+      component.addIncome();
+      const lists = vi.spyOn(store, 'listPlans');
+      vault.keysVersion.update((v) => v + 1);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(lists).not.toHaveBeenCalled();
+      expect(component.budget().incomes.length).toBe(1);
+    });
+
+    it('saves what was typed before moving a plan and keeps saving with the new version', async () => {
+      households.households.push({ id: 'h9', name: 'Wir zwei', inviteCode: 'X', memberCount: 2, modules: ['finance'] });
+      await create();
+      await createPlan('Mein Budget');
+      component.addIncome();
+      component.setItem('incomes', 0, 'amount', '100');
+
+      component.openSettings();
+      component.householdChoice = 'h9';
+      await component.saveSettings();
+      expect(store.rows.get('p1/2026-10')?.incomes).toEqual([{ name: '', amount: 100 }]);
+      expect(store.plans[0].householdId).toBe('h9');
+
+      component.setItem('incomes', 0, 'amount', '200');
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(component.saveState()).toBe('saved');
+      expect(store.rows.get('p1/2026-10')?.incomes).toEqual([{ name: '', amount: 200 }]);
+    });
+
+    it('saves what is typed during a move after it, with the new version and without asking', async () => {
+      households.households.push({ id: 'h9', name: 'Wir zwei', inviteCode: 'X', memberCount: 2, modules: ['finance'] });
+      await create();
+      await createPlan('Mein Budget');
+      component.addIncome();
+      await vi.advanceTimersByTimeAsync(1000);
+      const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'ask');
+
+      let finish!: () => void;
+      const update = store.updatePlan.bind(store);
+      store.updatePlan = async (id, changes) => {
+        await new Promise<void>((resolve) => (finish = resolve));
+        return update(id, changes);
+      };
+      component.openSettings();
+      component.householdChoice = 'h9';
+      const saving = component.saveSettings();
+      await vi.advanceTimersByTimeAsync(0);
+      component.setItem('incomes', 0, 'amount', '300');
+      await vi.advanceTimersByTimeAsync(1000);
+      finish();
+      await saving;
+      await vi.advanceTimersByTimeAsync(1000);
+      await component.flushSave();
+      expect(confirm).not.toHaveBeenCalled();
+      expect(component.saveState()).toBe('saved');
+      expect(store.rows.get('p1/2026-10')?.incomes).toEqual([{ name: '', amount: 300 }]);
+      expect(store.plans[0].householdId).toBe('h9');
+    });
+
+    it('does not ask about someone else after a failed move that saved the months again', async () => {
+      households.households.push({ id: 'h9', name: 'Wir zwei', inviteCode: 'X', memberCount: 2, modules: ['finance'] });
+      await create();
+      await createPlan('Mein Budget');
+      component.addIncome();
+      await vi.advanceTimersByTimeAsync(1000);
+      const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'ask');
+      store.updatePlan = async (id) => {
+        for (const key of store.versions.keys()) if (key.startsWith(id + '/')) store.versions.set(key, `back${key}`);
+        throw new Error('offline');
+      };
+      component.openSettings();
+      component.householdChoice = 'h9';
+      await component.saveSettings();
+      expect(component.errorText()).toBe('offline');
+      component.closePanel();
+      component.setItem('incomes', 0, 'amount', '50');
+      await vi.advanceTimersByTimeAsync(1000);
+      await component.flushSave();
+      expect(confirm).not.toHaveBeenCalled();
+      expect(store.rows.get('p1/2026-10')?.incomes).toEqual([{ name: '', amount: 50 }]);
+    });
+
+    it('tells where the plan was when the form opened, so a move elsewhere is not undone', async () => {
+      households.households.push({ id: 'h9', name: 'Wir zwei', inviteCode: 'X', memberCount: 2, modules: ['finance'] });
+      store.plans.push({ id: 'p0', name: 'Budget', ownerId: ME, householdId: 'h9' });
+      await create();
+      component.openSettings();
+      // Moved to private on another device meanwhile
+      store.plans[0] = { ...store.plans[0], householdId: null };
+      component.planName = 'Neu';
+      await component.saveSettings();
+      expect(store.updates[0].changes.fromHouseholdId).toBe('h9');
+      expect(component.errorText()).toContain('anderen Gerät');
+      expect(store.plans[0]).toMatchObject({ name: 'Budget', householdId: null });
+    });
+
+    it('does not ask when the month was only encrypted again and the version could not be read', async () => {
+      store.plans.push({ id: 'p0', name: 'Budget', ownerId: ME, householdId: null });
+      store.saveAsOther('p0', BUDGET);
+      await create();
+      const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'ask');
+      // Same content saved again (e.g. re-encrypted) without this page learning the new version
+      store.versions.set('p0/2026-10', 'reencrypted');
+      component.addIncome();
+      await vi.advanceTimersByTimeAsync(1000);
+      await component.flushSave();
+      expect(confirm).not.toHaveBeenCalled();
+      expect(component.saveState()).toBe('saved');
+      expect(store.rows.get('p0/2026-10')?.incomes.length).toBe(BUDGET.incomes.length + 1);
+    });
+
+    it('still asks when someone else really changed the month', async () => {
+      store.plans.push({ id: 'p0', name: 'Budget', ownerId: ME, householdId: null });
+      store.saveAsOther('p0', BUDGET);
+      await create();
+      const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(false);
+      store.saveAsOther('p0', { ...BUDGET, carryOverride: 777 });
+      component.addIncome();
+      await vi.advanceTimersByTimeAsync(1000);
+      await component.flushSave();
+      expect(confirm).toHaveBeenCalledTimes(1);
+    });
+
+    it('still asks about a change by someone else after the plan settings were saved', async () => {
+      households.households.push({ id: 'h1', name: 'Wir zwei', inviteCode: 'A', memberCount: 2, modules: ['finance'] });
+      store.plans.push({ id: 'p0', name: 'Budget', ownerId: ME, householdId: 'h1' });
+      store.saveAsOther('p0', BUDGET);
+      await create();
+      const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+      store.saveAsOther('p0', { ...BUDGET, incomes: [{ name: 'Lohn', amount: 9999 }] });
+      component.openSettings();
+      component.planName = 'Neu';
+      await component.saveSettings();
+      component.addIncome();
+      await vi.advanceTimersByTimeAsync(1000);
+      await component.flushSave();
+      expect(confirm).toHaveBeenCalledTimes(1);
+      expect(component.budget().incomes).toEqual([{ name: 'Lohn', amount: 9999 }]);
+    });
+
+    it('does not save the placeholder of an unreadable name as the new name', async () => {
+      store.plans.push({ id: 'p0', name: '🔒 Verschlüsselt', ownerId: ME, householdId: null, locked: true });
+      await create();
+      component.openSettings();
+      await component.saveSettings();
+      expect(store.updates[0].changes.name).toBeUndefined();
     });
   });
 });

@@ -25,13 +25,29 @@
         <section class="max-w-md mx-auto mt-8 rounded-lg bg-alert text-alert-ink shadow p-6">
             <h2 class="font-semibold text-lg mb-2">Die Finanzdaten konnten nicht geladen werden</h2>
             <p class="text-sm">{{ errorText() }}</p>
+            @if (vault.dismissed()) {
+                <button class="mt-4 btn-primary" (click)="unlockVault()">Jetzt entsperren</button>
+            }
+            @if (plans().length > 1) {
+                <!-- Another plan can still be opened when this one cannot be read -->
+                <app-select class="mt-4 block" ariaLabel="Finanzplan" [options]="planOptions()" [value]="plan()?.id" (valueChange)="selectPlan($event)" />
+            }
+            @if (plan()) {
+                <div class="mt-4 flex flex-wrap gap-2">
+                    <button class="btn-ghost" (click)="newPlanInstead()">+ Neuer Plan</button>
+                    <!-- Only a private plan: a household plan may still be readable for the other members -->
+                    @if (planLocked() && isOwner() && !plan()!.householdId) {
+                        <button class="btn-ghost" [disabled]="busy()" (click)="deletePlan()">Plan löschen</button>
+                    }
+                </div>
+            }
         </section>
     }
     @case ('loading') {
         <p class="text-center mt-8">Lade…</p>
     }
     @case ('empty') {
-        <p class="max-w-xl mx-auto mb-4 text-sm">Du hast noch keinen Finanzplan. Ein Plan ist entweder privat oder gehört zu einem deiner Haushalte.</p>
+        <p class="max-w-xl mx-auto mb-4 text-sm">@if (plans().length === 0) {Du hast noch keinen Finanzplan. }Ein Plan ist entweder privat oder gehört zu einem deiner Haushalte.</p>
         <section class="max-w-xl mx-auto mb-4 rounded-lg bg-surface text-fg shadow p-4 md:p-6 flex flex-col gap-4">
             <ng-container [ngTemplateOutlet]="planForm" />
         </section>
