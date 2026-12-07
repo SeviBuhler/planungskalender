@@ -365,6 +365,90 @@ describe('BudgetStore', () => {
       expect(enc(db.row('p1', '2026-11')['data'])).toMatch(/^e1:household-1:/);
     });
 
+    // Lets the next update of `table` fail (or run `before` first)
+    function onUpdate(table: string, before: () => Result | void) {
+      const original = db.client.from;
+      db.client.from = (name: string) => {
+        const query = original(name) as Record<string, (...args: unknown[]) => unknown>;
+        if (name !== table) return query;
+        const update = query['update'];
+        query['update'] = (...args: unknown[]) => {
+          db.client.from = original;
+          const result = before();
+          if (result) return { eq: () => ({ eq: () => ({ select: async () => result }) }) };
+          return update(...args);
+        };
+        return query;
+      };
+    }
+
+    it('puts the months back when the plan itself cannot be moved', async () => {
+      db.plan('p1', 'e1:household-1:' + btoa('Plan'), HOME);
+      await store.save('p1', BUDGET, null);
+      onUpdate('finance_plans', () => ({ data: null, error: { message: 'offline' } }));
+      await expect(store.updatePlan('p1', { householdId: null })).rejects.toMatchObject({ message: 'offline' });
+      expect(db.tables['finance_plans'][0]['household_id']).toBe(HOME);
+      expect(enc(db.row('p1', '2026-10')['data'])).toMatch(/^e1:household-1:/);
+    });
+
+    it('encrypts a month saved during the move with the new key afterwards', async () => {
+      db.plan('p1', 'e1:household-1:' + btoa('Plan'), HOME);
+      await store.save('p1', BUDGET, null);
+      // The partner saves December between the months and the plan
+      onUpdate('finance_plans', () => {
+        db.month('p1', { enc: `e1:household-1:${btoa(encodeURIComponent(JSON.stringify({ ...BUDGET, month: '2026-12' })))}`, month: '2026-12' });
+      });
+      await store.updatePlan('p1', { householdId: null });
+      expect(enc(db.row('p1', '2026-12')['data'])).toMatch(/^e1:personal-a:/);
+      expect(enc(db.row('p1', '2026-10')['data'])).toMatch(/^e1:personal-a:/);
+    });
+
+    it('does not move a plan back that another device moved meanwhile', async () => {
+      db.plan('p1', 'e1:personal-a:' + btoa('Plan'), null);
+      const plan = db.tables['finance_plans'][0];
+      // Read by this device, then moved on the other one
+      const original = db.client.from;
+      let reads = 0;
+      db.client.from = (name: string) => {
+        const query = original(name) as Record<string, (...args: unknown[]) => unknown>;
+        if (name === 'finance_plans') {
+          const single = query['single'];
+          query['single'] = async () => {
+            const result = await single();
+            if (++reads === 1) Object.assign(plan, { household_id: HOME, name: 'e1:household-1:' + btoa('Plan') });
+            return result;
+          };
+        }
+        return query;
+      };
+      await expect(store.updatePlan('p1', { name: 'Neu' })).rejects.toThrow('anderen Gerät');
+      db.client.from = original;
+      expect(plan['household_id']).toBe(HOME);
+    });
+
+    it('leaves the months of a plan that moved on another device during the upgrade', async () => {
+      db.plan('p1', 'e1:personal-a:' + btoa('Plan'), null);
+      const household = `e1:household-1:${btoa(encodeURIComponent(JSON.stringify(BUDGET)))}`;
+      db.month('p1', BUDGET);
+      const original = db.client.from;
+      db.client.from = (name: string) => {
+        const query = original(name) as Record<string, (...args: unknown[]) => unknown>;
+        if (name === 'month_budgets') {
+          const range = query['range'];
+          query['range'] = (...args: unknown[]) => {
+            // The other device moves the plan and its months right now
+            db.tables['finance_plans'][0]['household_id'] = HOME;
+            db.row('p1', '2026-10')['data'] = { enc: household };
+            return range(...args);
+          };
+        }
+        return query;
+      };
+      await store.listPlans();
+      db.client.from = original;
+      expect(enc(db.row('p1', '2026-10')['data'])).toBe(household);
+    });
+
     it('saves with the key of the household the plan belongs to now, also after a move on another device', async () => {
       db.plan('p1', 'e1:personal-a:' + btoa('Plan'), null);
       await store.listPlans();

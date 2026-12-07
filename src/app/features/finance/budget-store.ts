@@ -100,17 +100,45 @@ export class BudgetStore {
     const current = await this.planRow(id);
     const householdId = changes.householdId === undefined ? current.household_id : changes.householdId;
     const scope = this.scope(householdId);
-    if (householdId !== current.household_id) await this.reencryptMonths(id, scope, this.scope(current.household_id));
+    const moves = householdId !== current.household_id;
     let name = changes.name;
     if (name === undefined) {
       const plain = await this.vault.decrypt('finance', current.name);
       if (plain === null) throw new BudgetLocked();
       name = plain;
     }
-    const row: Partial<PlanRow> = { name: await this.vault.encrypt('finance', scope, name) };
-    if (changes.householdId !== undefined) row.household_id = changes.householdId;
-    const { error } = await this.supabase.client.from('finance_plans').update(row).eq('id', id);
-    if (error) throw error;
+    const row: Partial<PlanRow> = { name: await this.vault.encrypt('finance', scope, name), household_id: householdId };
+    if (moves) await this.reencryptMonths(id, scope);
+    // Only if the plan is still where it was read: a move on another device is not undone here
+    const { data, error } = await this.supabase.client
+      .from('finance_plans')
+      .update(row)
+      .eq('id', id)
+      .eq('name', current.name)
+      .select('id');
+    const failed = error ?? (!(data as unknown[] | null)?.length ? new Error('Der Plan wurde inzwischen auf einem anderen Gerät geändert. Bitte nochmals versuchen.') : null);
+    if (failed) {
+      // The months go back to the key of where the plan still is
+      if (moves) await this.repairMonths(id);
+      throw failed;
+    }
+    // Months someone saved during the move still have the old key
+    if (moves) await this.encryptPlanMonths(id, scope).catch(() => this.repairLater());
+  }
+
+  // Encrypts the months of a plan with the key of where the plan is now; when that fails too,
+  // the next listing tries again
+  private async repairMonths(planId: string) {
+    try {
+      await this.encryptPlanMonths(planId, this.scope((await this.planRow(planId)).household_id));
+    } catch (error) {
+      console.error('Monate zurück verschlüsseln fehlgeschlagen', error);
+      this.repairLater();
+    }
+  }
+
+  private repairLater() {
+    this.migration = null;
   }
 
   async deletePlan(id: string): Promise<void> {
@@ -253,8 +281,8 @@ export class BudgetStore {
 
   // All months of a plan with the key of `scope`, before the plan moves there. Every month is
   // read first, so a month that cannot be read stops the move before anything is written. Should a
-  // write fail half-way (someone saved meanwhile), the months go back to the key of `current`.
-  private async reencryptMonths(planId: string, scope: string, current: string) {
+  // write fail half-way (someone saved meanwhile), the months go back to the key of where the plan is.
+  private async reencryptMonths(planId: string, scope: string) {
     const rows = await this.monthRows([planId]);
     const months = [];
     for (const row of rows) {
@@ -266,7 +294,7 @@ export class BudgetStore {
         if (!(await this.rewrite(row, scope, budget))) throw new BudgetConflict();
       }
     } catch (error) {
-      await this.encryptPlanMonths(planId, current).catch((repair) => console.error('Monate zurück verschlüsseln fehlgeschlagen', repair));
+      await this.repairMonths(planId);
       throw error;
     }
   }
@@ -316,7 +344,8 @@ export class BudgetStore {
   private async monthRows(planIds: string[]): Promise<MonthRow[]> {
     const rows: MonthRow[] = [];
     if (!planIds.length) return rows;
-    for (let offset = 0; ; offset += PAGE_SIZE) {
+    // Stops on an empty page, so a server limit below PAGE_SIZE does not end the list early
+    for (let offset = 0; ; ) {
       const { data, error } = await this.supabase.client
         .from('month_budgets')
         .select('plan_id, month, updated_at, enc:data->>enc')
@@ -325,8 +354,9 @@ export class BudgetStore {
         .order('month')
         .range(offset, offset + PAGE_SIZE - 1);
       if (error) throw error;
+      if (!data.length) break;
       rows.push(...(data as MonthRow[]));
-      if (data.length < PAGE_SIZE) break;
+      offset += data.length;
     }
     return rows;
   }
@@ -382,6 +412,8 @@ export class BudgetStore {
     const rows = await this.monthRows([...targets.keys()]);
     for (const [planId, scope] of targets) {
       try {
+        // Moved on another device meanwhile: that device encrypts its months
+        if (this.scope((await this.planRow(planId)).household_id) !== scope) continue;
         await this.encryptPlanMonths(planId, scope, rows.filter((row) => row.plan_id === planId));
       } catch (monthError) {
         failed ??= monthError;

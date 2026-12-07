@@ -576,8 +576,8 @@ describe('Finance', () => {
       fixture.detectChanges();
       expect(fixture.nativeElement.textContent).not.toContain('noch keinen Finanzplan');
       component.closePanel();
-      await fixture.whenStable();
-      expect(component.state()).toBe('error');
+      await vi.waitFor(() => expect(component.state()).toBe('error'));
+      expect(component.panel()).toBe('none');
 
       await component.selectPlan('p1');
       expect(component.state()).toBe('ready');
@@ -645,6 +645,36 @@ describe('Finance', () => {
       await vi.advanceTimersByTimeAsync(1000);
       expect(component.saveState()).toBe('saved');
       expect(store.rows.get('p1/2026-10')?.incomes).toEqual([{ name: '', amount: 200 }]);
+    });
+
+    it('saves what is typed during a move after it, with the new version and without asking', async () => {
+      households.households.push({ id: 'h9', name: 'Wir zwei', inviteCode: 'X', memberCount: 2, modules: ['finance'] });
+      await create();
+      await createPlan('Mein Budget');
+      component.addIncome();
+      await vi.advanceTimersByTimeAsync(1000);
+      const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'ask');
+
+      let finish!: () => void;
+      const update = store.updatePlan.bind(store);
+      store.updatePlan = async (id, changes) => {
+        await new Promise<void>((resolve) => (finish = resolve));
+        return update(id, changes);
+      };
+      component.openSettings();
+      component.householdChoice = 'h9';
+      const saving = component.saveSettings();
+      await vi.advanceTimersByTimeAsync(0);
+      component.setItem('incomes', 0, 'amount', '300');
+      await vi.advanceTimersByTimeAsync(1000);
+      finish();
+      await saving;
+      await vi.advanceTimersByTimeAsync(1000);
+      await component.flushSave();
+      expect(confirm).not.toHaveBeenCalled();
+      expect(component.saveState()).toBe('saved');
+      expect(store.rows.get('p1/2026-10')?.incomes).toEqual([{ name: '', amount: 300 }]);
+      expect(store.plans[0].householdId).toBe('h9');
     });
 
     it('does not save the placeholder of an unreadable name as the new name', async () => {

@@ -133,7 +133,9 @@ export class Finance implements OnDestroy {
     effect(() => {
       if (this.vault.keysVersion() === startVersion) return;
       untracked(() => {
-        if (this.state() === 'error' || this.allPlans().some((p) => p.locked)) void this.reload();
+        if (this.state() === 'error') void this.reload();
+        // Only the names in the plan list: the open month and a form being typed in stay as they are
+        else if (this.allPlans().some((p) => p.locked)) void this.reloadLists().catch(() => {});
       });
     });
   }
@@ -247,10 +249,14 @@ export class Finance implements OnDestroy {
 
   closePanel() {
     this.errorText.set('');
-    this.panel.set('none');
-    // Came from the error notice: back to the plan that was open
+    // Came from the error notice: back to the plan that was open (selectPlan closes the form)
     const plan = this.plan();
-    if (this.state() === 'empty' && plan) void this.selectPlan(plan.id);
+    if (this.state() === 'empty' && plan) {
+      if (this.plans().some((p) => p.id === plan.id)) void this.selectPlan(plan.id);
+      else this.openNewPlan();
+      return;
+    }
+    this.panel.set('none');
   }
 
   private chosenHousehold(): string | null {
@@ -280,23 +286,31 @@ export class Finance implements OnDestroy {
       if (!plan || !this.planName.trim()) return;
       this.errorText.set('');
       const householdId = this.chosenHousehold();
-      const moved = householdId !== plan.householdId;
-      try {
-        // Moving encrypts every month with the key of the new household: typed changes go first
-        await this.flushSave();
-        // The placeholder of a name that cannot be read is not saved as the new name
-        const name = plan.locked && this.planName.trim() === plan.name ? undefined : this.planName.trim();
+      // The placeholder of a name that cannot be read is not saved as the new name
+      const name = plan.locked && this.planName.trim() === plan.name ? undefined : this.planName.trim();
+      const month = this.budget().month;
+      // A move encrypts every month again with the key of the new household. It runs in the save
+      // queue: typed changes are saved before it, and changes typed meanwhile wait for it and are
+      // then saved with the month's new version instead of asking about someone else's change.
+      await this.flushSave();
+      const move = this.saving.then(async () => {
         await this.store.updatePlan(plan.id, { name, householdId });
+        if (this.plan()?.id === plan.id && this.budget().month === month) {
+          this.version = (await this.store.loadVersioned(plan.id, month))?.version ?? null;
+        }
+      });
+      this.saving = move.catch(() => {});
+      try {
+        await move;
         await this.reloadLists();
         this.plan.set(this.plans().find((p) => p.id === plan.id) ?? null);
         this.panel.set('none');
-        // The months were saved again, so their versions are new
-        if (moved && this.plan()) await this.loadMonth(this.budget().month);
       } catch (error) {
         this.errorText.set(errorMessage(error));
       }
     });
   }
+
 
   deletePlan() {
     return this.locked(async () => {
