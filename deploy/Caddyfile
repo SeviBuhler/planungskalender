@@ -1,0 +1,40 @@
+# ForTwo hinter Caddy (holt das HTTPS-Zertifikat selbst bei Let's Encrypt).
+# fortwo.example.ch durch die eigene Domain ersetzen. Steht schon ein Caddyfile für
+# lernwerkstatt in /etc/caddy/Caddyfile, diesen Block einfach dazuschreiben.
+#
+# Content-Security-Policy: zuerst nur "-Report-Only" (meldet Verstösse in der Browser-Konsole,
+# blockiert nichts). Wenn ein paar Tage alles ruhig ist, "-Report-Only" entfernen.
+# Die beiden sha256-Werte gehören zum kleinen Skript in src/index.html (Dunkelmodus) und zum
+# onload des Stylesheets. Wird das Skript in src/index.html geändert, ändert sich der erste Wert.
+
+fortwo.example.ch {
+	root * /srv/fortwo/current
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		X-Frame-Options "DENY"
+		Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'sha256-44eu+kcNexl7lBmxRcdob6f2L/1AkFs/fyOW1CIt8xo=' 'unsafe-hashes' 'sha256-MhtPZXr7+LpJUY5qtMutB+qWfQtMaPccfe7QXtCcEYc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://exavrxaxnaezeyoricqa.supabase.co wss://exavrxaxnaezeyoricqa.supabase.co; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		-Server
+	}
+
+	# Standard: immer beim Server nachfragen (index.html, ngsw.json, ngsw-worker.js, Manifest, Icons).
+	# Nur Dateien mit Hash im Namen (main-AB12CD34.js) dürfen ein Jahr im Cache bleiben.
+	@hashed path_regexp -[A-Z0-9]{8}\.(js|css)$
+	@nothashed not path_regexp -[A-Z0-9]{8}\.(js|css)$
+	header @hashed Cache-Control "public, max-age=31536000, immutable"
+	header @nothashed Cache-Control "no-cache"
+
+	# SPA: Pfade ohne Dateiendung (/calendar, /finance ...) bekommen index.html.
+	# Fehlende .js/.css-Dateien geben 404 statt HTML, sonst verwirrt das den Service Worker.
+	@spa {
+		not file
+		not path_regexp \.[A-Za-z0-9]+$
+	}
+	rewrite @spa /index.html
+
+	file_server
+}

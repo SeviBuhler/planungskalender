@@ -1,0 +1,51 @@
+# Baut ForTwo nach jedem erfolgreichen Test-Lauf auf master und legt das fertige Build
+# in den Branch "deploy" (immer genau ein Commit). Der eigene Server holt sich diesen Branch
+# alle zwei Minuten selbst ab (deploy/fortwo-deploy.sh + systemd-Timer), braucht also keinen
+# offenen SSH-Zugang und GitHub kennt keine Server-Zugangsdaten.
+# Manuell starten: Actions > Server-Deploy > Run workflow.
+name: Server-Deploy
+
+on:
+  workflow_run:
+    workflows: ['Tests und Build']
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    # Nur nach grünem CI eines Pushs auf master (nicht nach Pull Requests) oder von Hand
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx ng build
+      - name: Build in den Branch deploy legen
+        working-directory: dist/calendarForTwo/browser
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$SHA" > REVISION
+          git init -q -b deploy
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "ForTwo ${SHA}"
+          git push -q -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" deploy

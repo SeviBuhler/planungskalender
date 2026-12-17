@@ -1,0 +1,10 @@
+[Unit]
+Description=ForTwo: neues Build vom Branch deploy holen
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=fortwo-deploy
+Group=fortwo-deploy
+ExecStart=/usr/local/bin/fortwo-deploy.sh
