@@ -6,6 +6,7 @@ import { ConfirmService } from '../../components/confirm/confirm';
 import { PageHeader } from '../../components/page-header/page-header';
 import { errorMessage } from '../../services/error-message';
 import { runBusy } from '../../services/busy';
+import { Supabase } from '../../services/supabase';
 
 @Component({
   selector: 'app-households',
@@ -21,12 +22,14 @@ export class Households {
   readonly members = signal(new Map<string, HouseholdMember[]>());
   // Household whose code was just copied or shared, for the short "Kopiert" note
   readonly copiedId = signal<string | null>(null);
+  readonly userId = signal<string | null>(null);
 
   newName = '';
   newModules = new Set<HouseholdModule>(['finance', 'calendar', 'shopping']);
   inviteCode = '';
 
-  constructor(private store: HouseholdStore, private confirm: ConfirmService, route: ActivatedRoute) {
+  constructor(private store: HouseholdStore, private confirm: ConfirmService, supabase: Supabase, route: ActivatedRoute) {
+    void supabase.userId().then((id) => this.userId.set(id));
     // An invitation link fills in the code: /households?code=ABCD1234
     this.inviteCode = route.snapshot.queryParamMap.get('code')?.trim().toUpperCase() ?? '';
     this.reload();
@@ -123,6 +126,14 @@ export class Households {
   async rename(household: Household, name: string) {
     if (!name.trim() || name.trim() === household.name) return;
     await this.run(() => this.store.update(household.id, { name: name.trim() }));
+  }
+
+  async remove(household: Household, member: HouseholdMember) {
+    const ok = await this.confirm.ask(
+      `${member.name} aus „${household.name}“ entfernen? Die geteilten Finanzpläne, Termine und Einkaufslisten von ${member.name} bleiben im Haushalt und gehören danach dir. Der Haushalt bekommt einen neuen Schlüssel und einen neuen Einladungscode, damit ${member.name} nichts Neues mehr lesen und nicht einfach wieder beitreten kann.`,
+      'Entfernen'
+    );
+    if (ok) await this.run(() => this.store.removeMember(household.id, member.id));
   }
 
   async leave(household: Household) {

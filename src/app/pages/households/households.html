@@ -29,7 +29,12 @@
                 @if (members().get(h.id); as list) {
                     <ul class="flex flex-wrap gap-2 text-sm" aria-label="Mitglieder">
                         @for (m of list; track m.id) {
-                            <li class="px-3 py-1 rounded-full bg-raised">{{ m.name }}</li>
+                            <li class="flex items-center gap-1 pl-3 rounded-full bg-raised" [class.pr-3]="m.id === userId()">
+                                <span>{{ m.name }}</span>
+                                @if (m.id !== userId()) {
+                                    <button class="w-7 h-7 rounded-full leading-none text-danger hover:bg-danger-soft disabled:opacity-60" [disabled]="busy()" (click)="remove(h, m)" [attr.aria-label]="m.name + ' entfernen'" title="Aus dem Haushalt entfernen">×</button>
+                                }
+                            </li>
                         }
                     </ul>
                 }
