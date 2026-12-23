@@ -129,16 +129,34 @@ export class Households {
   }
 
   async remove(household: Household, member: HouseholdMember) {
-    const ok = await this.confirm.ask(
-      `${member.name} aus „${household.name}“ entfernen? Die geteilten Finanzpläne, Termine und Einkaufslisten von ${member.name} bleiben im Haushalt und gehören danach dir. Der Haushalt bekommt einen neuen Schlüssel und einen neuen Einladungscode, damit ${member.name} nichts Neues mehr lesen und nicht einfach wieder beitreten kann.`,
+    const keep = await this.confirm.choose(
+      `${member.name} aus „${household.name}“ entfernen? Der Haushalt bekommt einen neuen Schlüssel und einen neuen Einladungscode, damit ${member.name} nichts Neues mehr lesen und nicht einfach wieder beitreten kann. Wo sollen die Termine, Finanzpläne und Einkaufslisten bleiben, die ${member.name} hier geteilt hat?`,
+      [
+        { label: 'Im Haushalt (sie gehören dann dir)', checked: true },
+        { label: `Bei ${member.name}, als private Kopie`, checked: true },
+      ],
       'Entfernen'
     );
-    if (ok) await this.run(() => this.store.removeMember(household.id, member.id));
+    if (keep) await this.run(() => this.store.removeMember(household.id, member.id, { household: keep[0], member: keep[1] }));
   }
 
   async leave(household: Household) {
-    const last = household.memberCount === 1 ? ' Du bist das letzte Mitglied, der Haushalt wird gelöscht.' : '';
-    if (!(await this.confirm.ask(`Haushalt „${household.name}“ verlassen? Deine geteilten Finanzpläne, Termine und Einkaufslisten darin werden wieder privat.${last}`, 'Verlassen'))) return;
-    await this.run(() => this.store.leave(household.id));
+    if (household.memberCount === 1) {
+      const ok = await this.confirm.ask(
+        `Haushalt „${household.name}“ verlassen? Du bist das letzte Mitglied, der Haushalt wird gelöscht. Deine geteilten Finanzpläne, Termine und Einkaufslisten darin werden wieder privat.`,
+        'Verlassen'
+      );
+      if (ok) await this.run(() => this.store.leave(household.id));
+      return;
+    }
+    const keep = await this.confirm.choose(
+      `Haushalt „${household.name}“ verlassen? Wo sollen die Termine, Finanzpläne und Einkaufslisten bleiben, die du hier geteilt hast?`,
+      [
+        { label: 'Im Haushalt (sie gehen an das Mitglied, das am längsten dabei ist)', checked: true },
+        { label: 'Bei mir, als private Kopie', checked: true },
+      ],
+      'Verlassen'
+    );
+    if (keep) await this.run(() => this.store.leave(household.id, { household: keep[0], mine: keep[1] }));
   }
 }

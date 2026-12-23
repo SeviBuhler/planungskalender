@@ -55,4 +55,36 @@ describe('ConfirmDialog', () => {
     buttons[0].click();
     expect(await answer).toBe(false);
   });
+
+  it('asks with checkboxes and keeps at least one ticked', async () => {
+    const fixture = TestBed.createComponent(ConfirmDialog);
+    const service = TestBed.inject(ConfirmService);
+    const answer = service.choose('Wo bleiben die Einträge?', [
+      { label: 'Im Haushalt', checked: true },
+      { label: 'Bei Dana', checked: true },
+    ], 'Entfernen');
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const el: HTMLElement = fixture.nativeElement;
+    const boxes = el.querySelectorAll<HTMLInputElement>('input[type=checkbox]');
+    expect(boxes.length).toBe(2);
+    const confirmButton = () => [...el.querySelectorAll('button')].find((b) => b.textContent?.includes('Entfernen'))!;
+    boxes[0].click();
+    boxes[1].click();
+    fixture.detectChanges();
+    expect(confirmButton().disabled).toBe(true);
+    boxes[1].click();
+    fixture.detectChanges();
+    expect(confirmButton().disabled).toBe(false);
+    confirmButton().click();
+    expect(await answer).toEqual([false, true]);
+  });
+
+  it('answers null when the checkbox question is cancelled', async () => {
+    const service = TestBed.inject(ConfirmService);
+    const answer = service.choose('Frage?', [{ label: 'A', checked: true }]);
+    service.answer(false);
+    expect(await answer).toBeNull();
+  });
 });
