@@ -24,6 +24,22 @@ class FakeStorePrices {
 }
 
 describe('StoreDeals', () => {
+  it('offers "Läden wählen" with no store chosen and hides the 0 on the store icon', async () => {
+    const stores = new FakeStorePrices();
+    await TestBed.configureTestingModule({ imports: [StoreDeals], providers: [{ provide: StorePrices, useValue: stores }] }).compileComponents();
+    const fixture = TestBed.createComponent(StoreDeals);
+    document.body.appendChild(fixture.nativeElement);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[aria-label="Meine Läden"]')!.textContent!.trim()).toBe('');
+    const choose = [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Läden wählen')!;
+    choose.click();
+    await fixture.whenStable();
+    expect(fixture.componentInstance.menu()).toBe('stores');
+    expect(document.activeElement).toBe(el.querySelector('[data-store-list] input'));
+    fixture.nativeElement.remove();
+  });
+
   it('saves the chosen stores, lists their promotions and filters them', async () => {
     const stores = new FakeStorePrices();
     await TestBed.configureTestingModule({ imports: [StoreDeals], providers: [{ provide: StorePrices, useValue: stores }] }).compileComponents();

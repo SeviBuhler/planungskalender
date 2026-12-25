@@ -1,4 +1,4 @@
-import { Component, signal } from '@angular/core';
+import { Component, ElementRef, Injector, afterNextRender, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { Household, HouseholdMember, HouseholdModule, HouseholdStore, MODULES } from '../../features/households/household-store';
@@ -12,7 +12,7 @@ import { Supabase } from '../../services/supabase';
   selector: 'app-households',
   imports: [PageHeader, FormsModule],
   templateUrl: './households.html',
-  host: { '(document:pointerdown)': 'onDocumentPointerDown($event)', '(document:keydown.escape)': 'menuId.set(null)' },
+  host: { '(document:pointerdown)': 'onDocumentPointerDown($event)', '(document:keydown.escape)': 'closeMenu()' },
 })
 export class Households {
   readonly modules = MODULES;
@@ -33,10 +33,15 @@ export class Households {
   newModules = new Set<HouseholdModule>(['finance', 'calendar', 'shopping']);
   inviteCode = '';
 
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+
   constructor(private store: HouseholdStore, private confirm: ConfirmService, supabase: Supabase, route: ActivatedRoute) {
     void supabase.userId().then((id) => this.userId.set(id));
     // An invitation link fills in the code: /households?code=ABCD1234
     this.inviteCode = route.snapshot.queryParamMap.get('code')?.trim().toUpperCase() ?? '';
+    // ... and shows the join form even when the user already has a household
+    if (this.inviteCode) this.addOpen.set(true);
     this.reload();
   }
 
@@ -70,13 +75,19 @@ export class Households {
       return;
     }
     await this.run(() => this.store.create(this.newName.trim(), [...this.newModules]));
-    if (!this.errorText()) this.newName = '';
+    if (!this.errorText()) {
+      this.newName = '';
+      this.addOpen.set(false);
+    }
   }
 
   async join() {
     if (!this.inviteCode.trim()) return;
     await this.run(() => this.store.join(this.inviteCode));
-    if (!this.errorText()) this.inviteCode = '';
+    if (!this.errorText()) {
+      this.inviteCode = '';
+      this.addOpen.set(false);
+    }
   }
 
   async toggleModule(household: Household, module: HouseholdModule, box?: HTMLInputElement) {
@@ -131,13 +142,38 @@ export class Households {
   startRename(household: Household) {
     this.editingName.set(household.id);
     // After rendering: focus the field that replaced the title
-    setTimeout(() => (document.querySelector('input[aria-label="Name des Haushalts"]') as HTMLInputElement | null)?.select());
+    afterNextRender(() => this.host.nativeElement.querySelector<HTMLInputElement>(`[data-rename="${household.id}"]`)?.select(), { injector: this.injector });
   }
 
-  finishRename(household: Household, name: string) {
+  finishRename(household: Household, name: string | null) {
     if (this.editingName() !== household.id) return; // Enter already saved, the blur that follows does nothing
     this.editingName.set(null);
-    return this.rename(household, name);
+    // Keyboard focus goes back to the pencil that replaced the field
+    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(`[data-rename-button="${household.id}"]`)?.focus(), { injector: this.injector });
+    return name === null ? undefined : this.rename(household, name);
+  }
+
+  // Escape closes the ⋯ menu and gives focus back to its button
+  closeMenu() {
+    const id = this.menuId();
+    if (!id) return;
+    this.menuId.set(null);
+    this.host.nativeElement.querySelector<HTMLElement>(`[data-menu-button="${id}"]`)?.focus();
+  }
+
+  openMenu(household: Household) {
+    const open = this.menuId() !== household.id;
+    this.menuId.set(open ? household.id : null);
+    if (open) afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(`[data-menu="${household.id}"] [role=menuitem]`)?.focus(), { injector: this.injector });
+  }
+
+  // Arrow keys move between the entries of the ⋯ menu
+  menuKey(event: KeyboardEvent) {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    const items = [...(event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('[role=menuitem]')];
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    items[(at + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
   }
 
   // A tap outside closes the ⋯ menu

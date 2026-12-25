@@ -25,12 +25,12 @@
             </div>
         }
         @if (menu() === 'stores') {
-            <div animate.enter="anim-drop-in" role="group" aria-label="Meine Läden"
+            <div data-store-list animate.enter="anim-drop-in" role="group" aria-label="Meine Läden"
                  class="absolute right-0 top-full mt-1 z-50 w-64 rounded-xl bg-raised text-fg shadow-2xl ring-1 ring-black/5 p-2 text-sm">
                 <p class="px-2 pt-1 pb-1.5 text-xs font-semibold uppercase tracking-wider text-brand dark:text-brand-soft">Meine Läden</p>
                 @for (c of allChains; track c.id) {
                     <label class="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-accent-soft">
-                        <input type="checkbox" class="accent-indigo-600" [checked]="chosen(c.id)" (change)="toggleChain(c.id)" />
+                        <input type="checkbox" [checked]="chosen(c.id)" (change)="toggleChain(c.id)" />
                         <span>{{ c.label }} <span class="text-xs opacity-75">· {{ c.note }}</span></span>
                     </label>
                 }
@@ -96,6 +96,6 @@
         </div>
     } @else {
         <p class="text-sm text-muted">Wähl die Läden, in denen du einkaufst. Dann siehst du hier ihre Aktionen und bei jedem Artikel den günstigsten Preis.</p>
-        <button type="button" class="btn-primary self-start" (click)="toggleMenu('stores')">Läden wählen</button>
+        <button type="button" class="btn-primary self-start" (click)="chooseStores()">Läden wählen</button>
     }
 </section>

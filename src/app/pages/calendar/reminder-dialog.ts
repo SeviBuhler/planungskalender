@@ -36,7 +36,7 @@ import { errorMessage } from '../../services/error-message';
         } @else {
           <label class="flex items-center justify-between gap-3 p-3 rounded-lg bg-raised">
             <span>Erinnerungen auf diesem Gerät</span>
-            <input type="checkbox" class="size-5 accent-indigo-600" [checked]="on()" [disabled]="busy()" (change)="toggle($any($event.target))" />
+            <input type="checkbox" class="size-5" [checked]="on()" [disabled]="busy()" (change)="toggle($any($event.target))" />
           </label>
           @if (push.blocked) {
             <p class="text-xs text-red-800 dark:text-red-300">Mitteilungen sind für ForTwo blockiert. Erlaube sie in den Einstellungen des Browsers bzw. Handys.</p>

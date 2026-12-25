@@ -16,12 +16,12 @@
             <section class="rounded-lg bg-surface text-fg shadow p-4 flex flex-col gap-3">
                 <div class="flex flex-wrap items-center gap-2">
                     @if (editingName() === h.id) {
-                        <input #nameInput class="flex-1 min-w-40 p-2 rounded bg-raised font-semibold text-lg" [ngModel]="h.name" [disabled]="busy()" aria-label="Name des Haushalts" enterkeyhint="done"
-                               (keydown.enter)="finishRename(h, nameInput.value)" (keydown.escape)="editingName.set(null)" (blur)="finishRename(h, nameInput.value)" />
+                        <input #nameInput class="flex-1 min-w-40 p-2 rounded bg-raised font-semibold text-lg" [ngModel]="h.name" [disabled]="busy()" aria-label="Name des Haushalts" enterkeyhint="done" [attr.data-rename]="h.id"
+                               (keydown.enter)="finishRename(h, nameInput.value)" (keydown.escape)="finishRename(h, null)" (blur)="finishRename(h, nameInput.value)" />
                     } @else {
                         <h2 class="min-w-0 break-words font-semibold text-lg">{{ h.name }}</h2>
                         <button type="button" class="flex size-9 shrink-0 items-center justify-center rounded-full text-brand hover:bg-accent-soft dark:text-brand-soft disabled:opacity-60"
-                                [disabled]="busy()" (click)="startRename(h)" [attr.aria-label]="'Name von „' + h.name + '“ ändern'">
+                                [disabled]="busy()" (click)="startRename(h)" [attr.data-rename-button]="h.id" [attr.aria-label]="'Name von „' + h.name + '“ ändern'">
                             <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z" /><path d="M13.5 6.5l4 4" /></svg>
                         </button>
                     }
@@ -29,10 +29,10 @@
                     <!-- Rarely needed and with consequences: behind ⋯ instead of loose buttons -->
                     <div class="relative" data-household-menu>
                         <button type="button" class="flex size-9 items-center justify-center rounded-full text-xl leading-none hover:bg-sunken disabled:opacity-60" [disabled]="busy()"
-                                aria-haspopup="menu" [attr.aria-expanded]="menuId() === h.id" [attr.aria-label]="'Weitere Aktionen für „' + h.name + '“'"
-                                (click)="menuId.set(menuId() === h.id ? null : h.id)">⋯</button>
+                                aria-haspopup="menu" [attr.aria-expanded]="menuId() === h.id" [attr.data-menu-button]="h.id" [attr.aria-label]="'Weitere Aktionen für „' + h.name + '“'"
+                                (click)="openMenu(h)">⋯</button>
                         @if (menuId() === h.id) {
-                            <div role="menu" animate.enter="anim-menu-in" animate.leave="anim-menu-out"
+                            <div role="menu" [attr.data-menu]="h.id" (keydown)="menuKey($event)" animate.enter="anim-menu-in" animate.leave="anim-menu-out"
                                  class="absolute right-0 top-full z-20 mt-1 w-56 rounded-xl bg-raised p-1 text-sm shadow-xl ring-1 ring-black/5 dark:ring-white/10">
                                 <button role="menuitem" type="button" class="block w-full rounded-lg px-3 py-2 text-left hover:bg-highlight" (click)="menuId.set(null); renewCode(h)">Neuen Einladungscode erzeugen</button>
                                 <button role="menuitem" type="button" class="block w-full rounded-lg px-3 py-2 text-left text-danger hover:bg-danger-soft" (click)="menuId.set(null); leave(h)">Haushalt verlassen</button>
@@ -95,6 +95,9 @@
                 <button class="p-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white disabled:opacity-60" [disabled]="busy()" (click)="join()">Beitreten</button>
             </section>
         </div>
+        @if (households().length > 0) {
+            <button type="button" class="btn-ghost self-start" (click)="addOpen.set(false)">Abbrechen</button>
+        }
         }
     </div>
 </div>

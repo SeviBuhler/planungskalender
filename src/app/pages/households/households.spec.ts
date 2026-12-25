@@ -314,4 +314,34 @@ describe('Households', () => {
     expect(update.mock.calls).toEqual([[household.id, { name: 'Zuhause' }]]);
     expect(component.editingName()).toBeNull();
   });
+
+  it('opens the join form from an invitation link even with a household, and folds it after joining', async () => {
+    await store.create('Wir zwei', ['finance']);
+    TestBed.resetTestingModule();
+    await create({ code: 'abcd1234' });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(component.households().length).toBe(1);
+    expect(component.addOpen()).toBe(true);
+    expect(component.inviteCode).toBe('ABCD1234');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Haushalt beitreten');
+    await component.join();
+    expect(component.addOpen()).toBe(false);
+  });
+
+  it('cancels a rename with Escape without saving', async () => {
+    const household = await twoPeople();
+    const update = vi.spyOn(store, 'update');
+    component.startRename(component.households()[0]);
+    fixture.detectChanges();
+    const input = (fixture.nativeElement as HTMLElement).querySelector('input[aria-label="Name des Haushalts"]') as HTMLInputElement;
+    input.value = 'Anders';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    input.dispatchEvent(new Event('blur'));
+    await fixture.whenStable();
+    expect(update).not.toHaveBeenCalled();
+    expect(component.editingName()).toBeNull();
+    expect(household.name).not.toBe('Anders');
+  });
 });
