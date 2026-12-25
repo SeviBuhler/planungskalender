@@ -47,7 +47,7 @@ describe('SwipeDelete', () => {
     expect(fixture.componentInstance.clicks()).toBe(1);
   });
 
-  it('shows a red "Löschen" in the space the row leaves, and "Loslassen" once letting go deletes', () => {
+  it('shows a red "Löschen" in the space the row leaves, turning darker once letting go deletes', () => {
     const fixture = TestBed.createComponent(Host);
     fixture.detectChanges();
     const row = fixture.nativeElement.querySelector('div') as HTMLElement;
@@ -59,7 +59,7 @@ describe('SwipeDelete', () => {
     expect(under.style.width).toBe('50px');
     expect(under.classList.contains('past')).toBe(false);
     pointer(row, 'pointermove', 80);
-    expect(under.textContent).toBe('Loslassen');
+    expect(under.textContent).toBe('Löschen');
     expect(under.classList.contains('past')).toBe(true);
     pointer(row, 'pointerup', 80);
     expect(fixture.componentInstance.deleted()).toBe(1);

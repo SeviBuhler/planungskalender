@@ -7,8 +7,7 @@ const SLOP_PX = 10;
 
 // Swipe a row to the left to delete it, like in mail apps. Vertical moves stay scrolling;
 // a short or vertical move snaps back. The × on the row stays for mouse and keyboard.
-// The space the row leaves shows a red "Löschen"; once letting go deletes, it turns darker and
-// says "Loslassen" (short enough to fit the field at that point).
+// The space the row leaves shows a red "Löschen"; once letting go deletes, it turns darker.
 @Directive({
   selector: '[appSwipeDelete]',
   host: {
@@ -61,7 +60,6 @@ export class SwipeDelete {
       const past = -this.dx > this.el.offsetWidth * THRESHOLD;
       this.under.style.width = `${-this.dx}px`;
       this.under.classList.toggle('past', past);
-      this.under.lastElementChild!.textContent = past ? 'Loslassen' : 'Löschen';
     }
   }
 
