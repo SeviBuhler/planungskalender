@@ -104,7 +104,7 @@
                 <button type="button" class="shrink-0 rounded-lg px-2 py-1.5 font-semibold text-[#C4B5FD] hover:bg-white/10" (click)="undoAdd()">Rückgängig</button>
             </div>
         } @else if (removedItem(); as item) {
-            <app-undo-toast [name]="item.name" (undo)="undoRemove()" />
+            <app-undo-toast [name]="item.name" [aboveField]="fillsScreen()" (undo)="undoRemove()" />
         }
 
         <section class="rounded-lg bg-surface text-fg shadow p-3 md:p-4" [class.max-md:hidden]="dealsOpen()"
