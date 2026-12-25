@@ -71,6 +71,18 @@ function emptyBudget(month: string): MonthBudget {
 
 // Without storage the first plan opens next time
 const rememberPlan = (id: string) => writeSetting(SELECTED_PLAN_KEY, id);
+// The three hints on how a plan works, until "Verstanden"
+const HINTS_KEY = 'fortwo.financeHintsSeen';
+
+// "Mit Beispiel starten" for the first plan: a few typical rows to overwrite instead of an empty month
+export const EXAMPLE_ROWS: Pick<MonthBudget, 'incomes' | 'expenses' | 'priorities'> = {
+  incomes: [{ name: 'Lohn', amount: 5000 }],
+  expenses: [
+    { name: 'Miete', amountPerUnit: 1500, quantity: 1 },
+    { name: 'Krankenkasse', amountPerUnit: 350, quantity: 1 },
+  ],
+  priorities: [{ kind: 'saving', name: 'Notgroschen', amount: 3000, desiredRate: 300 }],
+};
 const rememberedPlan = () => readSetting(SELECTED_PLAN_KEY);
 
 @Component({
@@ -89,6 +101,9 @@ export class Finance implements OnDestroy {
   readonly panel = signal<Panel>('none');
   readonly busy = signal(false);
   readonly removedRow = signal<RemovedRow | null>(null);
+  readonly hintsSeen = signal(readSetting(HINTS_KEY) !== null);
+  // First plan only: start with example rows (on by default)
+  withExample = true;
   private undoTimer: ReturnType<typeof setTimeout> | undefined;
 
   readonly households = signal<Household[]>([]);
@@ -305,9 +320,15 @@ export class Finance implements OnDestroy {
       }
       this.errorText.set('');
       try {
+        const first = this.plans().length === 0;
         const plan = await this.store.createPlan(this.planName.trim(), this.chosenHousehold());
         await this.reloadLists();
         await this.selectPlan(plan.id);
+        const b = this.budget();
+        if (first && this.withExample && !b.incomes.length && !b.expenses.length && !b.priorities.length) {
+          this.edit((budget) => ({ ...budget, ...structuredClone(EXAMPLE_ROWS) }));
+          this.trackExpenses(this.budget()); // a new plan has no following months to update
+        }
       } catch (error) {
         this.errorText.set(errorMessage(error));
       }
@@ -618,6 +639,11 @@ export class Finance implements OnDestroy {
     this.removedRow.set(removed);
     clearTimeout(this.undoTimer);
     this.undoTimer = setTimeout(() => this.removedRow.update((r) => (r === removed ? null : r)), UNDO_MS);
+  }
+
+  dismissHints() {
+    this.hintsSeen.set(true);
+    writeSetting(HINTS_KEY, '1');
   }
 
   canUndo(removed: RemovedRow): boolean {

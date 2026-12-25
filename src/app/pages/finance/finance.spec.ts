@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
-import { Finance } from './finance';
+import { Finance, EXAMPLE_ROWS } from './finance';
 import { BudgetConflict, BudgetLocked, BudgetStore, FinancePlan } from '../../features/finance/budget-store';
 import { Vault } from '../../features/crypto/vault';
 import { ConfirmService } from '../../components/confirm/confirm';
@@ -129,8 +129,9 @@ describe('Finance', () => {
     await fixture.whenStable();
   }
 
-  async function createPlan(name: string, choice = 'private') {
+  async function createPlan(name: string, choice = 'private', example = false) {
     component.openNewPlan();
+    component.withExample = example;
     component.planName = name;
     component.householdChoice = choice;
     await component.createPlan();
@@ -162,6 +163,30 @@ describe('Finance', () => {
     expect(store.plans).toEqual([{ id: 'p1', name: 'Mein Budget', ownerId: ME, householdId: null }]);
     expect(component.state()).toBe('ready');
     expect(component.budget()).toEqual({ month: '2026-10', startBalance: 0, carryOverride: null, incomes: [], expenses: [], priorities: [] });
+  });
+
+  it('fills the first plan with example rows on request and shows the hints until Verstanden', async () => {
+    await create();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Mit Beispiel starten');
+    await createPlan('Mein Budget', 'private', true);
+    fixture.detectChanges();
+    expect(component.budget()).toMatchObject(EXAMPLE_ROWS);
+    expect(component.expenseChanges()).toEqual([]);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('So funktioniert der Plan');
+    component.dismissHints();
+    fixture.detectChanges();
+    expect(el.textContent).not.toContain('So funktioniert der Plan');
+    expect(localStorage.getItem('fortwo.financeHintsSeen')).toBe('1');
+
+    // A second plan starts empty and offers no example
+    component.openNewPlan();
+    fixture.detectChanges();
+    expect(el.textContent).not.toContain('Mit Beispiel starten');
+    component.planName = 'Zweiter';
+    await component.createPlan();
+    expect(component.budget().incomes).toEqual([]);
   });
 
   it('adds a monthly expense from the + in the header and puts the cursor in its name', async () => {

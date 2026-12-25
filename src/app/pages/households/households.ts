@@ -12,6 +12,7 @@ import { Supabase } from '../../services/supabase';
   selector: 'app-households',
   imports: [PageHeader, FormsModule],
   templateUrl: './households.html',
+  host: { '(document:pointerdown)': 'onDocumentPointerDown($event)', '(document:keydown.escape)': 'menuId.set(null)' },
 })
 export class Households {
   readonly modules = MODULES;
@@ -19,6 +20,10 @@ export class Households {
   readonly loading = signal(true);
   readonly errorText = signal('');
   readonly busy = signal(false);
+  // Household whose name is being edited, whose ⋯ menu is open; whether "+ Weiterer Haushalt" was opened
+  readonly editingName = signal<string | null>(null);
+  readonly menuId = signal<string | null>(null);
+  readonly addOpen = signal(false);
   readonly members = signal(new Map<string, HouseholdMember[]>());
   // Household whose code was just copied or shared, for the short "Kopiert" note
   readonly copiedId = signal<string | null>(null);
@@ -121,6 +126,23 @@ export class Households {
       'Neuer Code'
     );
     if (ok) await this.run(() => this.store.renewInviteCode(household.id));
+  }
+
+  startRename(household: Household) {
+    this.editingName.set(household.id);
+    // After rendering: focus the field that replaced the title
+    setTimeout(() => (document.querySelector('input[aria-label="Name des Haushalts"]') as HTMLInputElement | null)?.select());
+  }
+
+  finishRename(household: Household, name: string) {
+    if (this.editingName() !== household.id) return; // Enter already saved, the blur that follows does nothing
+    this.editingName.set(null);
+    return this.rename(household, name);
+  }
+
+  // A tap outside closes the ⋯ menu
+  onDocumentPointerDown(event: Event) {
+    if (this.menuId() && !(event.target as Element | null)?.closest?.('[data-household-menu]')) this.menuId.set(null);
   }
 
   async rename(household: Household, name: string) {

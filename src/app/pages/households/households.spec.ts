@@ -282,4 +282,36 @@ describe('Households', () => {
     expect(choose.mock.calls[0][1].map((c) => c.checked)).toEqual([true, true]);
     expect(store.leftWith).toEqual([{ household: false, mine: true }]);
   });
+
+  it('folds creating and joining away once there is a household, renames with the pencil and keeps rare actions behind ⋯', async () => {
+    const el = () => fixture.nativeElement as HTMLElement;
+    const button = (text: string) => [...el().querySelectorAll('button')].find((b) => b.textContent?.trim() === text) as HTMLButtonElement | undefined;
+    fixture.detectChanges();
+    expect(el().textContent).toContain('Haushalt erstellen'); // none yet: open right away
+
+    const household = await twoPeople();
+    expect(el().textContent).not.toContain('Haushalt erstellen');
+    button('+ Weiterer Haushalt')!.click();
+    fixture.detectChanges();
+    expect(el().textContent).toContain('Haushalt beitreten');
+
+    expect(button('Haushalt verlassen')).toBeUndefined();
+    (el().querySelector('[aria-haspopup=menu][aria-label^="Weitere Aktionen"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(button('Haushalt verlassen')).toBeDefined();
+    document.dispatchEvent(new Event('pointerdown'));
+    fixture.detectChanges();
+    expect(button('Haushalt verlassen')).toBeUndefined();
+
+    const update = vi.spyOn(store, 'update');
+    component.startRename(component.households()[0]);
+    fixture.detectChanges();
+    const input = el().querySelector('input[aria-label="Name des Haushalts"]') as HTMLInputElement;
+    input.value = 'Zuhause';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    input.dispatchEvent(new Event('blur'));
+    await fixture.whenStable();
+    expect(update.mock.calls).toEqual([[household.id, { name: 'Zuhause' }]]);
+    expect(component.editingName()).toBeNull();
+  });
 });
