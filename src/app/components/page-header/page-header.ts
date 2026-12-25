@@ -31,7 +31,8 @@ const MENU = [
   { path: '/settings', label: 'Optionen', icon: 'settings' as IconName },
 ];
 
-const BUTTON = 'px-4 py-2 rounded-lg shadow-2xl hover:bg-fuchsia-500 text-white dark:text-sky-100';
+const TAB = 'flex items-center gap-2 px-4 py-2 rounded-full transition-colors text-fg-soft hover:bg-accent-softer';
+const ACTIVE_TAB = ' bg-brand/15 font-semibold text-brand hover:bg-brand/20 dark:bg-brand-soft/20 dark:text-brand-soft';
 const ITEM = 'flex w-full items-center gap-3 px-3 py-2.5 md:py-2 rounded-lg text-left transition-colors hover:bg-highlight focus:outline-none focus-visible:bg-highlight dark:hover:bg-indigo-800 dark:focus-visible:bg-indigo-800';
 // For a page's own [menuItems] entries, which only phones list there
 export const PHONE_MENU_ITEM = ITEM + ' md:hidden';
@@ -60,15 +61,18 @@ export const GLASS = 'bg-white/70 backdrop-blur-xl backdrop-saturate-150 shadow-
         }<span class="hidden md:inline">{{ title() }}</span>
       </h1>
       <div class="flex items-center gap-2 md:hidden"><ng-content select="[headerActions]" /></div>
-      <nav class="hidden md:flex flex-wrap items-center gap-2">
+      <!-- Larger screens: the modules as one tab bar like on phones, so they do not look like the page's action buttons -->
+      <nav class="hidden md:flex items-center gap-0.5 rounded-full bg-surface p-1 shadow ring-1 ring-black/5 dark:ring-white/10" aria-label="Module">
         @for (module of modules; track module.path) {
           <a [routerLink]="module.path" routerLinkActive #active="routerLinkActive"
-             [class]="button + (active.isActive ? ' bg-fuchsia-600 dark:bg-fuchsia-700' : ' bg-indigo-600 dark:bg-indigo-700')"
-             [attr.aria-current]="active.isActive ? 'page' : null">{{ module.label }}</a>
+             [class]="tab + (active.isActive ? activeTab : '')"
+             [attr.aria-current]="active.isActive ? 'page' : null">
+            <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" [innerHTML]="icons[module.icon]"></svg>
+            {{ module.label }}
+          </a>
         }
         <button type="button" aria-label="Menü" aria-haspopup="menu" [attr.aria-expanded]="open()" data-menu
-                [class]="'flex items-center justify-center p-2 rounded-lg shadow-2xl hover:bg-fuchsia-500 text-white dark:text-sky-100 '
-                  + (open() || inMenu() ? 'bg-fuchsia-600 dark:bg-fuchsia-700' : 'bg-indigo-600 dark:bg-indigo-700')"
+                [class]="'flex items-center justify-center p-2 rounded-full transition-colors text-fg-soft hover:bg-accent-softer' + (open() || inMenu() ? activeTab : '')"
                 (click)="toggle()">
           <ng-container *ngTemplateOutlet="gear" />
         </button>
@@ -144,7 +148,8 @@ export class PageHeader {
   readonly icons = Object.fromEntries(
     Object.entries(ICON_PATHS).map(([name, paths]) => [name, this.sanitizer.bypassSecurityTrustHtml(paths)]),
   ) as Record<IconName, SafeHtml>;
-  readonly button = BUTTON;
+  readonly tab = TAB;
+  readonly activeTab = ACTIVE_TAB;
   readonly itemClass = ITEM;
   readonly glass = GLASS;
   readonly barItem = 'flex flex-1 min-w-0 flex-col items-center gap-0.5 rounded-full py-1.5 text-[11px] text-ink dark:text-sky-100 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand';

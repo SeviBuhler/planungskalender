@@ -1,5 +1,5 @@
 <div class="min-h-screen bg-page p-3 md:p-6 text-sky-950 dark:text-sky-100" [class.fill-screen]="fillsScreen()">
-    <app-page-header title="Einkaufsliste" [customTitle]="state() === 'ready'" [addLabel]="state() === 'ready' ? 'Artikel hinzufügen' : null" (add)="focusNewItem()">
+    <app-page-header title="Einkaufsliste" [customTitle]="state() === 'ready'" [addLabel]="null">
         @if (state() === 'ready') {
             <app-title-picker mobileTitle ariaLabel="Einkaufsliste" [options]="listTitles()" [value]="list()?.id" (valueChange)="selectList($event)" newLabel="Neue Liste" (create)="openNewList()" />
         }
@@ -109,15 +109,16 @@
 
         <section class="rounded-lg bg-surface text-fg shadow p-3 md:p-4" [class.max-md:hidden]="dealsOpen()"
                  [class.max-md:flex]="fillsScreen()" [class.max-md:min-h-0]="fillsScreen()" [class.max-md:flex-1]="fillsScreen()" [class.max-md:flex-col]="fillsScreen()" [class.max-md:pb-0]="fillsScreen()">
-            <form class="relative flex gap-2 mb-3" (ngSubmit)="addItem()">
+            <!-- Phones: the field sits at the bottom above the bar, where the thumb is; suggestions open upwards -->
+            <form class="relative flex gap-2 mb-3" [class.max-md:order-last]="fillsScreen()" [class.max-md:mb-0]="fillsScreen()" [class.max-md:mt-2]="fillsScreen()" (ngSubmit)="addItem()">
                 <div class="flex-1 min-w-0" (focusout)="leaveSuggestions($event)">
                     <input #newItemInput class="w-full p-2 rounded bg-raised" name="newName" [ngModel]="newName" (ngModelChange)="onNameInput($event)" (keydown)="onNameKeydown($event)" (focus)="suggestOpen.set(true)"
                            placeholder="Artikel, z. B. Milch" aria-label="Artikel" autocomplete="off" enterkeyhint="done"
                            role="combobox" aria-controls="shopping-suggestions" [attr.aria-expanded]="showSuggestions()"
                            [attr.aria-activedescendant]="activeSuggestion() >= 0 ? 'suggestion-' + activeSuggestion() : null" />
                     @if (showSuggestions()) {
-                        <div animate.enter="anim-drop-in" animate.leave="anim-drop-out" class="absolute z-40 left-0 right-0 top-full mt-1 rounded-xl bg-raised text-fg shadow-2xl ring-1 ring-black/5 overflow-hidden">
-                            <ul id="shopping-suggestions" role="listbox" aria-label="Vorschläge" class="max-h-80 overflow-y-auto py-1">
+                        <div animate.enter="anim-drop-in" animate.leave="anim-drop-out" class="absolute z-40 left-0 right-0 top-full mt-1 max-md:top-auto max-md:bottom-full max-md:mt-0 max-md:mb-1 rounded-xl bg-raised text-fg shadow-2xl ring-1 ring-black/5 overflow-hidden">
+                            <ul id="shopping-suggestions" role="listbox" aria-label="Vorschläge" class="max-h-80 max-md:max-h-[45dvh] overflow-y-auto py-1">
                                 @for (row of suggestionRows(); track $index; let i = $index) {
                                     <li [id]="'suggestion-' + i" role="option" [attr.aria-selected]="i === activeSuggestion()"
                                         class="flex items-center gap-3 px-3 py-2 cursor-pointer" [class.bg-accent-soft]="i === activeSuggestion()"
@@ -164,7 +165,7 @@
                 <p class="mb-3 p-2 rounded bg-alert text-alert-ink text-sm">{{ errorText() }}</p>
             }
 
-            <!-- Phones: only the items scroll, the field to add one stays on top -->
+            <!-- Phones: only the items scroll, the field to add one stays at the bottom -->
             <div class="max-md:min-h-0 max-md:flex-1 max-md:overflow-y-auto max-md:overscroll-contain">
             @if (openItems().length === 0) {
                 <p class="py-6 text-center text-sm text-muted">
@@ -188,10 +189,10 @@
                     }
                 </ul>
             }
-            @if (fillsScreen()) {
-                <div class="bar-spacer" aria-hidden="true"></div>
-            }
             </div>
+            @if (fillsScreen()) {
+                <div class="bar-spacer max-md:order-last" aria-hidden="true"></div>
+            }
         </section>
     </div>
     }

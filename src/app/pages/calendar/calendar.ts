@@ -47,6 +47,7 @@ import { SwipeTrack } from './swipe-track';
 import { GLASS, PHONE_MENU_ITEM, PageHeader } from '../../components/page-header/page-header';
 import { VIEWS as VIEW_OPTIONS, ViewPicker } from '../../components/view-picker/view-picker';
 import { ScrollToHour } from './scroll-to-hour';
+import { ScrollIntoView } from './scroll-into-view';
 import { errorMessage } from '../../services/error-message';
 import { readSetting, writeSetting } from '../../services/local-setting';
 
@@ -99,7 +100,7 @@ function rangeTitle(first: Date, last: Date): string {
 
 @Component({
   selector: 'app-calendar',
-  imports: [PageHeader, ViewPicker, SubscribeDialog, ReminderDialog, ImportDialog, EventFormDialog, EventDetail, EventLabel, ScrollToHour, UndoToast],
+  imports: [PageHeader, ViewPicker, SubscribeDialog, ReminderDialog, ImportDialog, EventFormDialog, EventDetail, EventLabel, ScrollToHour, ScrollIntoView, UndoToast],
   templateUrl: './calendar.html',
   styleUrl: './calendar.css',
   host: { '(document:keydown.escape)': '!$event.defaultPrevented && dismiss()' },
@@ -330,6 +331,12 @@ export class Calendar {
   nowTop(): number {
     const now = this.now();
     return ((now.getHours() * 60 + now.getMinutes()) / 1440) * 100;
+  }
+
+  // Year view: the month of today, which phones scroll to
+  isCurrentMonth(yearDate: Date, month: number): boolean {
+    const now = this.now();
+    return yearDate.getFullYear() === now.getFullYear() && month === now.getMonth();
   }
 
   isToday(date: Date): boolean {

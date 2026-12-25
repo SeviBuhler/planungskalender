@@ -109,9 +109,9 @@
                          [attr.inert]="page.offset !== 0 ? '' : null">
                         @switch (view()) {
                             @case ('year') {
-                                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 max-md:min-h-0 max-md:flex-1 max-md:overflow-y-auto max-md:overscroll-contain">
+                                <div class="relative grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2 md:gap-3 max-md:min-h-0 max-md:flex-1 max-md:overflow-y-auto max-md:overscroll-contain">
                                     @for (m of page.yearMonths; track m.month) {
-                                        <section class="rounded-lg bg-surface text-fg shadow p-2">
+                                        <section class="rounded-lg bg-surface text-fg shadow p-1.5 md:p-2" [appScrollIntoView]="page.offset === 0 && isCurrentMonth(page.date, m.month)">
                                             <button class="w-full text-left font-semibold capitalize mb-1 hover:text-fuchsia-600" (click)="openMonth(m.month)">{{ m.label }}</button>
                                             <div class="grid grid-cols-7 text-center text-[11px]">
                                                 @for (weekday of weekdays; track weekday) {
