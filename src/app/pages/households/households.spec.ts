@@ -442,4 +442,22 @@ describe('Households', () => {
     expect(component.households().map((h) => h.name)).toEqual([a.name, 'B2']);
     expect(component.errorText()).toContain('offline');
   });
+
+  it('runs a confirmed change after a rename that is still saving instead of dropping it', async () => {
+    const household = await twoPeople();
+    const original = store.update.bind(store);
+    vi.spyOn(store, 'update').mockImplementation(async (id, change) => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      return original(id, change);
+    });
+    const renew = vi.spyOn(store, 'renewInviteCode');
+    vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+    component.editingName.set(household.id);
+    const rename = component.finishRename(household, 'Neu');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(component.busy()).toBe(true);
+    await component.renewCode(component.households()[0]);
+    await rename;
+    expect(renew).toHaveBeenCalledTimes(1);
+  });
 });

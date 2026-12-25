@@ -49,6 +49,8 @@ export class Households {
   // The buttons are disabled meanwhile, and the browser drops the focus of a disabled button: once the
   // change is done, the focus goes back to where it was (or to `focusAfter`), unless the user moved on.
   private async run(action: () => Promise<unknown>, focusAfter: Element | null | (() => Element | null) = document.activeElement) {
+    // A rename saving in the background is not a double tap: wait for it instead of dropping this change
+    while (this.renameSaving) await new Promise((resolve) => setTimeout(resolve, 50));
     await runBusy(this.busy, async () => {
       await action();
       await this.reload();
@@ -188,6 +190,7 @@ export class Households {
       while (this.busy()) await new Promise((resolve) => setTimeout(resolve, 50)); // another change is running
       // Not through run(): a queued save must not clear the error of the one before
       this.busy.set(true);
+      this.renameSaving = true;
       try {
         await this.store.update(id, { name: trimmed });
       } catch (error) {
@@ -195,15 +198,17 @@ export class Households {
         if (this.pendingNames.get(id) === trimmed) this.pendingNames.delete(id); // back to the saved name
       } finally {
         if (this.pendingNames.get(id) === trimmed) this.pendingNames.delete(id);
-        this.busy.set(false);
       }
       await this.reload();
+      this.renameSaving = false;
+      this.busy.set(false);
       this.refocus(typeof focusAfter === 'function' ? focusAfter : () => focusAfter);
     });
     return this.renames;
   }
   private renames: Promise<void> = Promise.resolve();
   private readonly pendingNames = new Map<string, string>();
+  private renameSaving = false;
   private leftIndex = 0;
 
   // Escape closes the ⋯ menu and gives focus back to its button
