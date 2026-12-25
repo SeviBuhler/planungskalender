@@ -48,14 +48,23 @@ export class Households {
   // One change at a time: the buttons are locked meanwhile, so a double tap does not run it twice
   // The buttons are disabled meanwhile, and the browser drops the focus of a disabled button: once the
   // change is done, the focus goes back to where it was (or to `focusAfter`), unless the user moved on.
-  private async run(action: () => Promise<unknown>, focusAfter: Element | null | (() => Element | null) = document.activeElement) {
-    // A rename saving in the background is not a double tap: wait for it instead of dropping this change
-    while (this.renameSaving) await new Promise((resolve) => setTimeout(resolve, 50));
+  private async run(action: () => Promise<unknown>, focusAfter: Element | null | (() => Element | null) = document.activeElement): Promise<boolean> {
+    // A rename saving in the background is not a double tap: wait for it instead of dropping this change,
+    // and keep its error message (runBusy clears the message when it starts)
+    let renameError = '';
+    while (this.renameSaving) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      renameError = this.errorText();
+    }
+    let done = false;
     await runBusy(this.busy, async () => {
       await action();
+      done = true;
       await this.reload();
     }, this.errorText);
+    if (renameError && !this.errorText()) this.errorText.set(renameError);
     this.refocus(typeof focusAfter === 'function' ? focusAfter : () => focusAfter);
+    return done;
   }
 
   // Focuses the element after the next render, only if focus was lost (it sits on body)
@@ -126,8 +135,9 @@ export class Households {
       }
     }
     const modules = on ? household.modules.filter((m) => m !== module) : [...household.modules, module];
-    await this.run(() => this.store.update(household.id, { modules }));
-    if (box && this.errorText()) box.checked = on; // not saved: show the state that still holds
+    // The box is disabled while saving and may have lost focus to the dialog: it gets the focus back
+    const saved = await this.run(() => this.store.update(household.id, { modules }), box ?? document.activeElement);
+    if (box && !saved) box.checked = on; // not saved: show the state that still holds
   }
 
   // Shares an invitation with the phone's share sheet, otherwise copies it

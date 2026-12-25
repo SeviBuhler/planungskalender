@@ -459,5 +459,22 @@ describe('Households', () => {
     await component.renewCode(component.households()[0]);
     await rename;
     expect(renew).toHaveBeenCalledTimes(1);
+    expect(renew.mock.invocationCallOrder[0]).toBeGreaterThan((store.update as ReturnType<typeof vi.fn>).mock.invocationCallOrder[0]);
+  });
+
+  it('keeps the error of a failed rename when a waiting change runs after it', async () => {
+    const household = await twoPeople();
+    vi.spyOn(store, 'update').mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      throw new Error('offline');
+    });
+    vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+    component.editingName.set(household.id);
+    const rename = component.finishRename(household, 'Neu');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await component.renewCode(component.households()[0]);
+    await rename;
+    expect(component.errorText()).toContain('offline');
+    expect(component.households()[0].name).toBe('Wir zwei');
   });
 });
