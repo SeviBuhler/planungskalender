@@ -298,6 +298,10 @@
         <app-import-dialog [targets]="visibilityOptions()" (closed)="closeImport($event)" />
     }
 
+    @if (pendingDelete(); as e) {
+        <app-undo-toast [name]="e.title" (undo)="undoDelete()" />
+    }
+
     @if (detail(); as e) {
         <div class="dialog-backdrop fixed inset-0 flex items-center justify-center bg-black/40 p-3"
              animate.enter="anim-fade-in" animate.leave="anim-fade-out" (click)="closeDetail()">

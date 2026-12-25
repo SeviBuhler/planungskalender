@@ -675,13 +675,30 @@ describe('Calendar', () => {
     expect(component.form()?.title).toBe('Zahnarzt');
   });
 
-  it('deletes from the detail view after asking and closes it with Escape', async () => {
-    const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
-    component.editEvent(store.events[0]);
+  it('deletes from the detail view at once with Rückgängig and closes it with Escape', async () => {
+    await fixture.whenStable();
+    const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask');
+    const zahnarzt = store.events[0];
+    const shown = () => component.pages()[1].monthDays.flatMap((d) => d.events.map((e) => e.id));
+    component.editEvent(zahnarzt);
     await component.deleteDetail();
-    expect(ask).toHaveBeenCalledWith('Termin „Zahnarzt“ löschen?', 'Löschen');
-    expect(store.events).toEqual([]);
+    expect(ask).not.toHaveBeenCalled();
     expect(component.detail()).toBeNull();
+    expect(shown()).not.toContain('x');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-undo-toast')?.textContent).toContain('Zahnarztgelöscht');
+
+    // Rückgängig: nothing was deleted on the server
+    component.undoDelete();
+    expect(shown()).toContain('x');
+    expect(store.events).toEqual([zahnarzt]);
+
+    // Without Rückgängig the delete happens once the time is up
+    component.editEvent(zahnarzt);
+    await component.deleteDetail();
+    await component.commitDelete();
+    expect(store.events).toEqual([]);
+    expect(component.pendingDelete()).toBeNull();
 
     component.editEvent({ id: 'y', title: 'Kino', start: new Date(2026, 9, 29, 20), end: new Date(2026, 9, 29, 22), allDay: false, ownerId: 'me', householdId: null, category: null, seriesId: null, recurrence: null, recurrenceUntil: null, reminderMinutes: null, birthYear: null, description: null });
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));

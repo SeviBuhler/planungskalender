@@ -11,6 +11,7 @@ import { Household, HouseholdStore } from '../../features/households/household-s
 import { ConfirmService } from '../../components/confirm/confirm';
 import { Select, SelectOption } from '../../components/select/select';
 import { IconButton } from '../../components/icon-button/icon-button';
+import { UndoToast } from '../../components/undo-toast/undo-toast';
 import { SelectAll } from '../../components/select-all/select-all';
 import { GLASS, PHONE_MENU_ITEM, PageHeader } from '../../components/page-header/page-header';
 import { TitleOption, TitlePicker } from '../../components/title-picker/title-picker';
@@ -20,6 +21,18 @@ import { runBusy } from '../../services/busy';
 import { readSetting, writeSetting } from '../../services/local-setting';
 
 type ListKey = 'incomes' | 'expenses' | 'priorities';
+// How long "… gelöscht · Rückgängig" stays after removing a row
+const UNDO_MS = 5000;
+
+// A row just removed with ×, which "Rückgängig" puts back at its place in the same month
+interface RemovedRow {
+  month: string;
+  list: ListKey;
+  index: number;
+  row: object;
+  origin: number | null; // expenses: which opened expense it was, for "Auch in den Folgemonaten"
+  name: string;
+}
 type ViewState = 'loading' | 'empty' | 'ready' | 'error';
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 type Panel = 'none' | 'new' | 'settings';
@@ -61,7 +74,7 @@ const rememberedPlan = () => readSetting(SELECTED_PLAN_KEY);
 
 @Component({
   selector: 'app-finance',
-  imports: [NgTemplateOutlet, PageHeader, TitlePicker, FormsModule, RouterLink, Select, FinanceSummary, IconButton, SelectAll],
+  imports: [NgTemplateOutlet, PageHeader, TitlePicker, FormsModule, RouterLink, Select, FinanceSummary, IconButton, SelectAll, UndoToast],
   // Closing the app or switching away saves at once instead of after the typing pause
   host: { '(document:visibilitychange)': 'onVisibilityChange()', '(window:pagehide)': 'flushSave()' },
   templateUrl: './finance.html',
@@ -74,6 +87,8 @@ export class Finance implements OnDestroy {
   readonly planLocked = signal(false);
   readonly panel = signal<Panel>('none');
   readonly busy = signal(false);
+  readonly removedRow = signal<RemovedRow | null>(null);
+  private undoTimer: ReturnType<typeof setTimeout> | undefined;
 
   readonly households = signal<Household[]>([]);
   // Households that switched the finance module on; plans of other households stay hidden
@@ -587,11 +602,29 @@ export class Finance implements OnDestroy {
     this.edit((b) => ({ ...b, priorities: [...b.priorities, { kind, name: '', amount: 0, desiredRate: null }] }));
   }
 
-  async removeItem(list: ListKey, index: number) {
-    const name = (this.budget()[list][index] as { name: string }).name.trim();
-    if (!(await this.confirm.ask(name ? `„${name}“ wirklich löschen?` : 'Position wirklich löschen?', 'Löschen'))) return;
+  // The × on a row: gone at once, with "Rückgängig" for a few seconds (like on the shopping list)
+  removeItem(list: ListKey, index: number) {
+    const budget = this.budget();
+    const row = budget[list][index] as { name: string };
+    if (!row) return;
+    const origin = list === 'expenses' ? this.expenseOrigins()[index] ?? null : null;
     this.edit((b) => ({ ...b, [list]: (b[list] as object[]).filter((_, i) => i !== index) }));
     if (list === 'expenses') this.expenseOrigins.update((origins) => origins.filter((_, i) => i !== index));
+    const removed: RemovedRow = { month: budget.month, list, index, row, origin, name: row.name.trim() || 'Position' };
+    this.removedRow.set(removed);
+    clearTimeout(this.undoTimer);
+    this.undoTimer = setTimeout(() => this.removedRow.update((r) => (r === removed ? null : r)), UNDO_MS);
+  }
+
+  undoRemove() {
+    const removed = this.removedRow();
+    clearTimeout(this.undoTimer);
+    this.removedRow.set(null);
+    // Another month is open meanwhile: putting the row there would be wrong
+    if (!removed || removed.month !== this.budget().month) return;
+    const insert = <T>(items: T[], item: T) => [...items.slice(0, removed.index), item, ...items.slice(removed.index)];
+    this.edit((b) => ({ ...b, [removed.list]: insert(b[removed.list] as object[], removed.row) }));
+    if (removed.list === 'expenses') this.expenseOrigins.update((origins) => insert(origins, removed.origin ?? -1));
   }
 
   // Debts and savings goals share one priority list that is paid top to bottom

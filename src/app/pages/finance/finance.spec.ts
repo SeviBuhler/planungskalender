@@ -467,6 +467,21 @@ describe('Finance', () => {
       expect(offer()).toBeUndefined();
     });
 
+    it('removes a row at once and puts it back at its place with Rückgängig', async () => {
+      await open();
+      const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask');
+      const names = () => component.budget().expenses.map((e) => e.name);
+      const before = names();
+      component.removeItem('expenses', 1);
+      expect(ask).not.toHaveBeenCalled();
+      expect(names()).toEqual(before.filter((_, i) => i !== 1));
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('app-undo-toast')?.textContent).toContain(`${before[1]}gelöscht`);
+      component.undoRemove();
+      expect(names()).toEqual(before);
+      expect(component.removedRow()).toBeNull();
+    });
+
     it('takes a changed, added and removed monthly expense into the saved later months', async () => {
       await open();
       component.setItem('expenses', 0, 'amountPerUnit', 1450);

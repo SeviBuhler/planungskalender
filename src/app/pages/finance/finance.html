@@ -20,6 +20,12 @@
         }
     </app-page-header>
 
+    @if (removedRow(); as removed) {
+        @if (removed.month === budget().month) {
+            <app-undo-toast [name]="removed.name" (undo)="undoRemove()" />
+        }
+    }
+
     @switch (state()) {
     @case ('error') {
         <section class="max-w-md mx-auto mt-8 rounded-lg bg-alert text-alert-ink shadow p-6">
