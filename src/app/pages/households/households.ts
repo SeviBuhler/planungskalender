@@ -104,8 +104,7 @@ export class Households {
       this.errorText.set('Bitte einen Namen eingeben');
       return;
     }
-    await this.run(() => this.store.create(this.newName.trim(), [...this.newModules]));
-    if (!this.errorText()) {
+    if (await this.run(() => this.store.create(this.newName.trim(), [...this.newModules]))) {
       this.newName = '';
       this.addOpen.set(false);
     }
@@ -113,8 +112,7 @@ export class Households {
 
   async join() {
     if (!this.inviteCode.trim()) return;
-    await this.run(() => this.store.join(this.inviteCode));
-    if (!this.errorText()) {
+    if (await this.run(() => this.store.join(this.inviteCode))) {
       this.inviteCode = '';
       this.addOpen.set(false);
     }
