@@ -5,6 +5,7 @@ import { Households } from './households';
 import { Household, HouseholdMember, HouseholdModule, HouseholdStore } from '../../features/households/household-store';
 import { ConfirmService } from '../../components/confirm/confirm';
 import { Supabase } from '../../services/supabase';
+import { Vault } from '../../features/crypto/vault';
 
 class FakeHouseholdStore {
   households: Household[] = [];
@@ -62,6 +63,7 @@ describe('Households', () => {
         provideRouter([]),
         { provide: HouseholdStore, useValue: store },
         { provide: Supabase, useValue: { userId: async () => 'me' } },
+        { provide: Vault, useValue: {} },
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(query) } } },
       ],
     }).compileComponents();

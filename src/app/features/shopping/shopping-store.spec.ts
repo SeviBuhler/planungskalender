@@ -26,8 +26,19 @@ class FakeVault {
     this.readyCalls.push(ask);
     if (!this.unlocked) throw new Error('Die Verschlüsselung ist auf diesem Gerät noch nicht entsperrt.');
   }
+  // Household id → current scope (after someone left or was removed); otherwise the household id
+  current = new Map<string, string>();
   personalScope() { return PERSONAL; }
   hasScope(scope: string) { return this.scopes.has(scope); }
+  knownScope(household: string | null) {
+    const scope = household === null ? PERSONAL : (this.current.get(household) ?? household);
+    return this.scopes.has(scope) ? scope : null;
+  }
+  async scopeFor(household: string | null) {
+    const scope = this.knownScope(household);
+    if (!scope) throw new Error('Der Schlüssel für diesen Haushalt fehlt auf diesem Konto noch.');
+    return scope;
+  }
   async encrypt(_module: string, scope: string, text: string) {
     if (!this.scopes.has(scope)) throw new Error('Schlüssel fehlt');
     return `e1:${scope}:${btoa(encodeURIComponent(text))}`;
@@ -245,6 +256,25 @@ describe('ShoppingStore encryption', () => {
     expect(db.row('shopping_items', 'e')['name']).toBe(sealed(HOME, 'Geheim'));
   });
 
+  it('moves a household list to the new household key after someone was removed', async () => {
+    db.list('l1', sealed(HOME, 'Woche'), HOME);
+    db.item('i1', 'l1', { name: sealed(HOME, 'Brot'), quantity: sealed(HOME, '1') });
+    await store.listItems('l1'); // the list was open before the key changed
+    vault.scopes.add('household-1b');
+    vault.current.set(HOME, 'household-1b');
+
+    await store.listLists();
+    await settle();
+    expect(db.row('shopping_lists', 'l1')['name']).toBe(sealed('household-1b', 'Woche'));
+    expect(db.row('shopping_items', 'i1')).toMatchObject({ name: sealed('household-1b', 'Brot'), quantity: sealed('household-1b', '1') });
+
+    // New and changed items use the new key as well, also on a list seen before
+    const added = await store.addItem('l1', 'Milch', null);
+    expect(db.row('shopping_items', added.id)['name']).toBe(sealed('household-1b', 'Milch'));
+    await store.updateItem('i1', { quantity: '2' });
+    expect(db.row('shopping_items', 'i1')['quantity']).toBe(sealed('household-1b', '2'));
+  });
+
   it('leaves an item alone that someone renamed meanwhile', async () => {
     db.list('l1', sealed(HOME, 'Woche'), HOME);
     db.item('a', 'l1', { name: 'Milch' });
@@ -292,6 +322,8 @@ describe('ShoppingStore encryption', () => {
       keysVersion: () => 0,
       personalScope: () => PERSONAL,
       hasScope: (scope: string) => keys.has(scope),
+      knownScope: (household: string | null) => household ?? PERSONAL,
+      scopeFor: async (household: string | null) => household ?? PERSONAL,
       encrypt: async (_m: string, scope: string, text: string) => encryptText(keys.get(scope)!, scope, text),
       decrypt: async (_m: string, value: string) => {
         if (!isEncrypted(value)) return value;
