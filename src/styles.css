@@ -149,6 +149,22 @@
   max-height: calc(100dvh - 1.5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* A field scrolled into view stops above a sticky footer (e.g. Speichern in the event form) */
+  scroll-padding-bottom: 8rem; /* also when the footer buttons wrap onto two lines */
+}
+/* In a dialog card that is a flex column, a text box would rather shrink to one line than let the
+   card scroll (seen in the event form once a household adds the participants): keep its height */
+.dialog-backdrop > section textarea { flex-shrink: 0; min-height: 5rem; }
+/* While the on-screen keyboard is open (iOS keeps the page height and lays the keyboard over it),
+   the dialog fits into the visible part above the keyboard (see services/keyboard-viewport.ts) */
+:root[style*="--vv-height"] .dialog-backdrop {
+  top: var(--vv-top, 0px);
+  bottom: auto;
+  height: var(--vv-height);
+  padding-bottom: 0.75rem;
+}
+:root[style*="--vv-height"] .dialog-backdrop > section {
+  max-height: calc(var(--vv-height) - 1.5rem - env(safe-area-inset-top));
 }
 html:has(.dialog-backdrop),
 html:has(.dialog-backdrop) body { overflow: hidden; }
@@ -213,3 +229,13 @@ html.dark { color-scheme: dark; }
 /* Checkboxes and radio buttons in the brand violet instead of the browser's blue */
 :root { accent-color: var(--color-brand); }
 .dark { accent-color: var(--color-brand-soft); }
+
+/* Wisch-Löschen (components/swipe-delete): red field in the space a row leaves */
+.swipe-delete-under {
+  position: absolute; top: 0; bottom: 0; left: 100%;
+  display: flex; align-items: center; justify-content: flex-end; gap: 0.4rem;
+  padding-right: 1rem; overflow: hidden; white-space: nowrap;
+  background: var(--color-red-600); color: white; font-weight: 600; font-size: 0.875rem;
+}
+.swipe-delete-under svg { width: 1.1rem; height: 1.1rem; flex-shrink: 0; }
+.swipe-delete-under.past { background: var(--color-red-700); }

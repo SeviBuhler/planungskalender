@@ -46,4 +46,39 @@ describe('SwipeDelete', () => {
     (row.querySelector('button') as HTMLButtonElement).click();
     expect(fixture.componentInstance.clicks()).toBe(1);
   });
+
+  it('shows a red "Löschen" in the space the row leaves, and "Loslassen" once letting go deletes', () => {
+    const fixture = TestBed.createComponent(Host);
+    fixture.detectChanges();
+    const row = fixture.nativeElement.querySelector('div') as HTMLElement;
+    Object.defineProperty(row, 'offsetWidth', { value: 300 });
+    pointer(row, 'pointerdown', 200);
+    pointer(row, 'pointermove', 150);
+    const under = row.querySelector('.swipe-delete-under') as HTMLElement;
+    expect(under.textContent).toBe('Löschen');
+    expect(under.style.width).toBe('50px');
+    expect(under.classList.contains('past')).toBe(false);
+    pointer(row, 'pointermove', 80);
+    expect(under.textContent).toBe('Loslassen');
+    expect(under.classList.contains('past')).toBe(true);
+    pointer(row, 'pointerup', 80);
+    expect(fixture.componentInstance.deleted()).toBe(1);
+  });
+
+  it('lets the list clip only while the red field is there, also when the row is removed on delete', async () => {
+    vi.useFakeTimers();
+    const fixture = TestBed.createComponent(Host);
+    fixture.detectChanges();
+    const list = fixture.nativeElement as HTMLElement;
+    const row = list.querySelector('div') as HTMLElement;
+    Object.defineProperty(row, 'offsetWidth', { value: 300 });
+    pointer(row, 'pointerdown', 200);
+    pointer(row, 'pointermove', 80);
+    expect(list.style.overflowX).toBe('clip');
+    pointer(row, 'pointerup', 80);
+    row.remove(); // the list drops the deleted row at once
+    vi.advanceTimersByTime(200);
+    expect(list.style.overflowX).toBe('');
+    vi.useRealTimers();
+  });
 });

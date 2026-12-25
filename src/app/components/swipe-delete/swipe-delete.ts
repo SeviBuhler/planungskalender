@@ -7,6 +7,8 @@ const SLOP_PX = 10;
 
 // Swipe a row to the left to delete it, like in mail apps. Vertical moves stay scrolling;
 // a short or vertical move snaps back. The × on the row stays for mouse and keyboard.
+// The space the row leaves shows a red "Löschen"; once letting go deletes, it turns darker and
+// says "Loslassen" (short enough to fit the field at that point).
 @Directive({
   selector: '[appSwipeDelete]',
   host: {
@@ -26,6 +28,8 @@ export class SwipeDelete {
   private dx = 0;
   private swiping = false;
   private justSwiped = false;
+  private under: HTMLElement | null = null;
+  private clipped: HTMLElement | null = null; // kept: after a delete the row is no longer in the list
 
   constructor() {
     // Capture phase: the click reaches the row before the buttons inside it
@@ -49,10 +53,29 @@ export class SwipeDelete {
       if (dx > -SLOP_PX) return;
       this.swiping = true;
       this.el.style.transition = 'none';
+      this.showUnder();
     }
     this.dx = Math.min(0, dx);
     this.el.style.transform = `translateX(${this.dx}px)`;
-    this.el.style.opacity = String(1 - Math.min(0.6, -this.dx / this.el.offsetWidth));
+    if (this.under) {
+      const past = -this.dx > this.el.offsetWidth * THRESHOLD;
+      this.under.style.width = `${-this.dx}px`;
+      this.under.classList.toggle('past', past);
+      this.under.lastElementChild!.textContent = past ? 'Loslassen' : 'Löschen';
+    }
+  }
+
+  // The red field sits right of the row and moves with it, so it fills exactly the space it leaves
+  private showUnder() {
+    if (getComputedStyle(this.el).position === 'static') this.el.style.position = 'relative';
+    this.clipped = this.el.parentElement;
+    if (this.clipped) this.clipped.style.overflowX = 'clip';
+    const under = document.createElement('span');
+    under.className = 'swipe-delete-under';
+    under.setAttribute('aria-hidden', 'true');
+    under.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg><span>Löschen</span>';
+    this.el.appendChild(under);
+    this.under = under;
   }
 
   up() {
@@ -68,9 +91,18 @@ export class SwipeDelete {
   reset() {
     this.start = null;
     this.swiping = false;
-    this.el.style.transition = 'transform 150ms ease-out, opacity 150ms ease-out';
+    this.el.style.transition = 'transform 150ms ease-out';
     this.el.style.transform = '';
-    this.el.style.opacity = '';
+    const under = this.under;
+    this.under = null;
+    const list = this.clipped;
+    if (under) {
+      setTimeout(() => {
+        under.remove();
+        // The list clips only while a red field is there (it would also clip focus rings)
+        if (list && !list.querySelector('.swipe-delete-under')) list.style.overflowX = '';
+      }, 150); // after sliding back
+    }
   }
 
   // The tap that ends a swipe must not also open the item for editing
