@@ -7,6 +7,7 @@ type Row = Record<string, unknown>;
 // One in-memory database shared by several people, with the rules of the SQL functions the vault
 // calls (create_encryption_scope, missing_scope_keys) and of remove_household_member.
 class SharedDb {
+  gate: Promise<void> | null = null; // holds missing_scope_keys, to let a second load start meanwhile
   tables: Record<string, Row[]> = { user_keys: [], encryption_scopes: [], scope_keys: [], household_members: [], feed_keys: [] };
 
   member(household: string, user: string) {
@@ -73,6 +74,7 @@ class SharedDb {
         return { data: true, error: null };
       }
       if (name === 'missing_scope_keys') {
+        await db.gate;
         const result = [];
         for (const mine of t['scope_keys'].filter((k) => k['user_id'] === userId)) {
           const scope = t['encryption_scopes'].find((s) => s['id'] === mine['scope_id']);
@@ -181,5 +183,34 @@ describe('Vault household key after someone is removed', () => {
     expect(b.knownScope(HOME)).toBeNull();
     await expect(b.scopeFor(HOME)).rejects.toThrow('fehlt auf diesem Konto');
     expect(await b.scopeFor(null)).toBe(b.personalScope());
+  }, 30_000);
+
+  it('keeps every key when two loads use the keys at the same time (app start)', async () => {
+    db.member(HOME, 'a');
+    const code = generateRecoveryCode();
+    const a = new Vault(db.clientFor('a') as unknown as Supabase);
+    await a.setup(code);
+    const mine = await a.encrypt('calendar', await a.scopeFor(null), 'Arzt');
+    const ours = await a.encrypt('calendar', await a.scopeFor(HOME), 'Ferien');
+    const personal = a.personalScope();
+
+    // Restoring the stored key and a page asking for the keys run side by side
+    const internals = a as unknown as { privateKey: CryptoKey; useKeys: (...args: unknown[]) => Promise<void> };
+    const key = internals.privateKey;
+    const row = db.tables['user_keys'][0];
+    // The second starts while the first is still sharing keys (after it opened them)
+    const keys = (a as unknown as { scopeKeys: Map<string, unknown> }).scopeKeys;
+    let open!: () => void;
+    db.gate = new Promise((resolve) => (open = resolve));
+    const first = internals.useKeys('a', key, row['public_key'], personal, false);
+    for (let i = 0; i < 200 && keys.size < 2; i++) await new Promise((r) => setTimeout(r));
+    expect(keys.size).toBe(2);
+    const second = internals.useKeys('a', key, row['public_key'], personal, false);
+    await new Promise((r) => setTimeout(r));
+    open();
+    await Promise.all([first, second]);
+    expect(await a.decrypt('calendar', mine)).toBe('Arzt');
+    expect(await a.decrypt('calendar', ours)).toBe('Ferien');
+    expect(a.personalScope()).toBe(personal); // no new personal key
   }, 30_000);
 });

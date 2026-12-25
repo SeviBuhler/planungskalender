@@ -298,15 +298,22 @@ export class Vault {
   }
 
   private async useKeys(userId: string, privateKey: CryptoKey, publicKey: string, personal: string, feedTitles: boolean) {
+    // App start: restoring the stored key and a page asking for the keys can both get here. A sync
+    // still running finishes first; the opened keys are only dropped when the keys really change,
+    // otherwise a second caller would empty the map while waiting for that very sync.
+    await this.syncing?.catch(() => {});
+    const changed = this.userId !== userId || this.publicKey !== publicKey;
     this.userId = userId;
     this.privateKey = privateKey;
     this.publicKey = publicKey;
     this.personal = personal;
     this.feedTitles.set(feedTitles);
-    this.scopeKeys.clear();
-    this.moduleKeys.clear();
-    this.currentScopes.clear();
-    this.scopesCheckedAt = 0;
+    if (changed) {
+      this.scopeKeys.clear();
+      this.moduleKeys.clear();
+      this.currentScopes.clear();
+      this.scopesCheckedAt = 0;
+    }
     await saveDeviceKey({ userId, publicKey, privateKey });
     await this.syncScopes();
     this.state.set('ready');
