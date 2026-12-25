@@ -1,4 +1,5 @@
 import { UndoToast } from '../../components/undo-toast/undo-toast';
+import { SwipeDelete } from '../../components/swipe-delete/swipe-delete';
 import { Component, ElementRef, OnDestroy, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -60,7 +61,7 @@ function optional(text: string): string | null {
 
 @Component({
   selector: 'app-shopping',
-  imports: [PageHeader, TitlePicker, FormsModule, NgTemplateOutlet, RouterLink, Select, StoreDeals, IconButton, UndoToast],
+  imports: [PageHeader, TitlePicker, FormsModule, NgTemplateOutlet, RouterLink, Select, StoreDeals, IconButton, UndoToast, SwipeDelete],
   templateUrl: './shopping.html',
   host: { '(document:visibilitychange)': 'onVisibilityChange()', '(window:online)': 'onOnline()' },
 })

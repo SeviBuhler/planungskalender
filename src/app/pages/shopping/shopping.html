@@ -198,7 +198,8 @@
     }
 
     <ng-template #row let-item>
-        <li animate.enter="anim-fade-in" class="group flex flex-wrap items-center gap-x-3 py-1.5 border-b border-line-soft last:border-b-0">
+        <li animate.enter="anim-fade-in" class="group flex flex-wrap items-center gap-x-3 py-1.5 border-b border-line-soft last:border-b-0"
+            (appSwipeDelete)="removeItem(item)" [appSwipeDeleteDisabled]="editingId() === item.id">
             <input type="checkbox" class="size-5 shrink-0 accent-indigo-600" [checked]="item.checked" (change)="toggle(item)" [attr.aria-label]="item.name + ' abhaken'" />
             @if (editingId() === item.id) {
                 <span class="flex-1 min-w-0 flex gap-2" (focusout)="leaveEdit($event, item)" (keydown.enter)="saveEdit(item)" (keydown.escape)="cancelEdit()">
