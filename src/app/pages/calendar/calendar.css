@@ -28,3 +28,11 @@
   flex-shrink: 0;
   max-width: 100%;
 }
+
+/* Shared events the user does not take part in: dashed outline instead of the solid household
+   ring, at full strength, so they read as "for information" and not as switched off or past. */
+.info-tile {
+  box-shadow: none !important;
+  outline: 2px dashed var(--color-sky-600);
+  outline-offset: -2px;
+}

@@ -142,6 +142,18 @@
             <!-- 1. Ausgaben -->
             <section class="rounded-lg bg-surface text-fg shadow p-4 max-md:rounded-none max-md:shadow-none max-md:border-b max-md:border-line">
                 <h3 class="font-semibold text-lg mb-3">1. Ausgaben</h3>
+                @if (budget().expenses.length) {
+                    <!-- Column names, so filled fields still say what they are (like the debt rows) -->
+                    <div class="max-sm:hidden grid grid-cols-12 gap-2 mb-1 text-xs text-muted" aria-hidden="true">
+                        <span class="max-sm:hidden sm:col-span-2">Art</span>
+                        <span class="max-sm:hidden sm:col-span-4">Name</span>
+                        <span class="col-span-10 sm:col-span-5 flex items-center gap-1.5">
+                            <span class="flex-[5] text-right">Betrag</span><span class="invisible">×</span>
+                            <span class="flex-[3] text-right">Anzahl</span><span class="invisible">=</span>
+                            <span class="flex-[4] text-right">Total</span>
+                        </span>
+                    </div>
+                }
                 @for (expense of budget().expenses; track $index; let i = $index) {
                     <!-- Reads as a sum: CHF amount × quantity = total -->
                     <div class="grid grid-cols-12 gap-2 items-center mb-3 sm:mb-2">

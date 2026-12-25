@@ -333,6 +333,16 @@ export class Calendar {
     return ((now.getHours() * 60 + now.getMinutes()) / 1440) * 100;
   }
 
+  // Month view: whether a tile continues from the day before / into the next day. Cells have 4px
+  // padding, so such a tile reaches over it to the cell edge.
+  runOf(event: CalendarEvent, day: Date): { before: boolean; after: boolean; quiet: boolean; width: string | null } {
+    const start = startOfDay(day);
+    const before = event.start < start;
+    const after = event.end > addDays(start, 1);
+    const extra = (before ? 4 : 0) + (after ? 4 : 0);
+    return { before, after, quiet: before && day.getDay() !== 1, width: extra ? `calc(100% + ${extra}px)` : null };
+  }
+
   // Year view: the month of today, which phones scroll to
   isCurrentMonth(yearDate: Date, month: number): boolean {
     const now = this.now();

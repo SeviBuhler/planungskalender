@@ -6,15 +6,29 @@
 
     @if (step() === 'form') {
         <form class="contents" (ngSubmit)="handleSignup()">
-            <input class="m-3 p-4 w-full max-w-xs rounded-lg shadow-2xl text-center text-fg-soft bg-surface" name="email" type="email" autocomplete="username" [(ngModel)]="email" placeholder="E-Mail" />
+            <!-- Labels stay visible above the fields; the rule is checked while typing -->
+            <label class="mx-3 mt-3 -mb-1 w-full max-w-xs text-sm font-semibold text-ink dark:text-sky-100" for="signup-name">Name</label>
+            <input id="signup-name" class="m-3 p-4 w-full max-w-xs rounded-lg shadow-2xl text-fg-soft bg-surface" name="displayName" autocomplete="nickname" [(ngModel)]="displayName" placeholder="So sieht dich dein Haushalt" />
+            <label class="mx-3 mt-3 -mb-1 w-full max-w-xs text-sm font-semibold text-ink dark:text-sky-100" for="signup-email">E-Mail</label>
+            <input id="signup-email" class="m-3 p-4 w-full max-w-xs rounded-lg shadow-2xl text-fg-soft bg-surface" name="email" type="email" autocomplete="username" [(ngModel)]="email" />
+            <label class="mx-3 mt-3 -mb-1 w-full max-w-xs text-sm font-semibold text-ink dark:text-sky-100" for="signup-password">Passwort</label>
             <div class="relative m-3 w-full max-w-xs">
-                <input class="p-4 w-full rounded-lg shadow-2xl text-center text-fg-soft bg-surface" name="password" [type]="showPassword() ? 'text' : 'password'" autocomplete="new-password" [(ngModel)]="password" placeholder="Passwort" aria-label="Passwort" />
+                <input id="signup-password" class="p-4 pr-24 w-full rounded-lg shadow-2xl text-fg-soft bg-surface" name="password" [type]="showPassword() ? 'text' : 'password'" autocomplete="new-password" [(ngModel)]="password" aria-describedby="password-checks" />
                 <button type="button" class="absolute right-2 top-1/2 -translate-y-1/2 rounded px-2 py-1 text-xs text-fg-soft hover:bg-raised"
                         (click)="showPassword.set(!showPassword())">{{ showPassword() ? 'Verbergen' : 'Anzeigen' }}</button>
             </div>
-            <input class="m-3 p-4 w-full max-w-xs rounded-lg shadow-2xl text-center text-fg-soft bg-surface" name="repeatPassword" [type]="showPassword() ? 'text' : 'password'" autocomplete="new-password" [(ngModel)]="repeatPassword" placeholder="Passwort wiederholen" aria-label="Passwort wiederholen" />
-            <p class="mx-3 w-full max-w-xs text-center text-xs text-ink dark:text-sky-100">{{ passwordRule }}</p>
-            <input class="m-3 p-4 w-full max-w-xs rounded-lg shadow-2xl text-center text-fg-soft bg-surface" name="displayName" autocomplete="nickname" [(ngModel)]="displayName" placeholder="Name" />
+            <ul id="password-checks" class="mx-3 -mt-1 w-full max-w-xs text-xs text-ink dark:text-sky-100" [attr.aria-label]="passwordRule">
+                @for (check of passwordChecks(password); track check.label) {
+                    <li class="flex items-center gap-1.5" [class.text-ok-ink]="check.ok">
+                        <span aria-hidden="true" class="inline-block w-3 text-center">{{ check.ok ? '✓' : '○' }}</span>{{ check.label }}<span class="sr-only">{{ check.ok ? ': erfüllt' : ': fehlt noch' }}</span>
+                    </li>
+                }
+            </ul>
+            <label class="mx-3 mt-3 -mb-1 w-full max-w-xs text-sm font-semibold text-ink dark:text-sky-100" for="signup-repeat">Passwort wiederholen</label>
+            <input id="signup-repeat" class="m-3 p-4 w-full max-w-xs rounded-lg shadow-2xl text-fg-soft bg-surface" name="repeatPassword" [type]="showPassword() ? 'text' : 'password'" autocomplete="new-password" [(ngModel)]="repeatPassword" />
+            @if (repeatPassword && repeatPassword !== password) {
+                <p class="mx-3 -mt-1 w-full max-w-xs text-xs text-danger">Die beiden Passwörter sind noch nicht gleich.</p>
+            }
             <button class="m-3 p-4 w-full max-w-xs rounded-lg shadow-2xl bg-indigo-600 dark:bg-indigo-700 hover:bg-fuchsia-500 text-white dark:text-sky-100 disabled:opacity-60" type="submit" [disabled]="busy()">Registrieren</button>
         </form>
         <a class="m-3 text-sm underline text-ink dark:text-sky-100" routerLink="/login" [queryParams]="returnQuery">Ich habe schon ein Konto</a>

@@ -725,4 +725,14 @@ describe('Calendar', () => {
     expect(whenLabel({ ...base, start: new Date(2026, 11, 27, 22), end: new Date(2026, 11, 28) })).toBe('Sonntag, 27. Dezember 2026 · 22:00–24:00');
     expect(whenLabel({ ...base, start: new Date(2026, 11, 27, 23), end: new Date(2026, 11, 28, 1) })).toBe('Sonntag, 27. Dezember 2026, 23:00 bis Montag, 28. Dezember 2026, 01:00');
   });
+
+  it('joins the tiles of an event over several days in the month view', () => {
+    const trip = { ...store.events[0], allDay: true, start: new Date(2026, 11, 26), end: new Date(2026, 11, 30) }; // Sa 26. – Di 29.
+    expect(component.runOf(trip, new Date(2026, 11, 26))).toEqual({ before: false, after: true, quiet: false, width: 'calc(100% + 4px)' });
+    expect(component.runOf(trip, new Date(2026, 11, 27))).toEqual({ before: true, after: true, quiet: true, width: 'calc(100% + 8px)' });
+    // Monday starts a new row: the title shows again
+    expect(component.runOf(trip, new Date(2026, 11, 28)).quiet).toBe(false);
+    expect(component.runOf(trip, new Date(2026, 11, 29))).toEqual({ before: true, after: false, quiet: true, width: 'calc(100% + 4px)' });
+    expect(component.runOf(store.events[0], new Date(2026, 9, 28))).toEqual({ before: false, after: false, quiet: false, width: null });
+  });
 });
