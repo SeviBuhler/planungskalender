@@ -48,6 +48,11 @@ export class Vault {
   private publicKey = '';
   private personal = '';
   private scopeKeys = new Map<string, Uint8Array<ArrayBuffer>>();
+  // Household id → its current scope. A household gets a new scope whenever someone leaves or is
+  // removed; older scopes stay for reading what was saved before.
+  private currentScopes = new Map<string, string>();
+  private scopesCheckedAt = 0;
+  private syncing: Promise<void> | null = null;
   private moduleKeys = new Map<string, Promise<CryptoKey>>();
   private waiting: { resolve: () => void; reject: (error: Error) => void }[] = [];
   private loading: Promise<void> | null = null;
@@ -205,9 +210,27 @@ export class Vault {
     return this.scopeKeys.has(scopeId);
   }
 
+  // The scope new content of a household (or, for null, personal content) is encrypted with.
+  // Checks with the server at most every 30 s, so a key replaced on another device (someone left
+  // or was removed) is not used for long. Throws when this account does not have the key yet.
+  async scopeFor(householdId: string | null): Promise<string> {
+    if (householdId === null) return this.personal;
+    if (this.state() === 'ready' && Date.now() - this.scopesCheckedAt > SCOPE_CHECK_MS) await this.syncScopes();
+    const scope = this.knownScope(householdId);
+    if (!scope) throw new Error(MISSING_KEY);
+    return scope;
+  }
+
+  // Same as scopeFor, but from what is known on this device; null while the key is missing.
+  // For background upgrades that skip what they cannot encrypt.
+  knownScope(householdId: string | null): string | null {
+    const scope = householdId === null ? this.personal : this.currentScopes.get(householdId);
+    return scope && this.scopeKeys.has(scope) ? scope : null;
+  }
+
   async encrypt(module: CryptoModule, scopeId: string, text: string): Promise<string> {
     const key = await this.moduleKey(scopeId, module);
-    if (!key) throw new Error('Der Schlüssel für diesen Haushalt fehlt auf diesem Konto noch. Er wird freigegeben, sobald ein anderes Mitglied ForTwo öffnet.');
+    if (!key) throw new Error(MISSING_KEY);
     return encryptText(key, scopeId, text);
   }
 
@@ -282,6 +305,8 @@ export class Vault {
     this.feedTitles.set(feedTitles);
     this.scopeKeys.clear();
     this.moduleKeys.clear();
+    this.currentScopes.clear();
+    this.scopesCheckedAt = 0;
     await saveDeviceKey({ userId, publicKey, privateKey });
     await this.syncScopes();
     this.state.set('ready');
@@ -298,7 +323,13 @@ export class Vault {
     this.keysVersion.update((v) => v + 1);
   }
 
-  private async syncScopes() {
+  // One sync at a time; callers arriving meanwhile wait for the running one
+  private syncScopes(): Promise<void> {
+    this.syncing ??= this.doSyncScopes().finally(() => (this.syncing = null));
+    return this.syncing;
+  }
+
+  private async doSyncScopes() {
     const db = this.supabase.client;
     const userId = this.userId!;
 
@@ -325,18 +356,39 @@ export class Vault {
       this.personal = personal;
     }
 
-    // Households without a key yet: the first member to get here creates it
+    // Households without a current key (new, or someone left or was removed): the first member
+    // to get here creates one. The very first key of a household keeps the household's id.
     const { data: memberships, error: memberError } = await db.from('household_members').select('household_id').eq('user_id', userId);
     if (memberError) throw memberError;
-    const missing = (memberships ?? []).map((m) => m.household_id as string).filter((id) => !this.scopeKeys.has(id));
-    if (missing.length) {
-      const { data: existing, error: scopeError } = await db.from('encryption_scopes').select('id').in('id', missing);
+    const households = (memberships ?? []).map((m) => m.household_id as string);
+    const current = new Map<string, string>();
+    const known = new Set<string>();
+    if (households.length) {
+      const { data: scopes, error: scopeError } = await db.from('encryption_scopes').select('id, household_id, retired_at').in('household_id', households);
       if (scopeError) throw scopeError;
-      const taken = new Set((existing ?? []).map((s) => s.id as string));
-      for (const household of missing.filter((id) => !taken.has(id))) {
-        await this.createScope(household, household, newScopeKey(), own);
+      for (const s of (scopes ?? []) as { id: string; household_id: string; retired_at: string | null }[]) {
+        known.add(s.household_id);
+        if (!s.retired_at) current.set(s.household_id, s.id);
       }
     }
+    for (const household of households.filter((id) => !current.has(id))) {
+      const id = known.has(household) ? crypto.randomUUID() : household;
+      if (await this.createScope(id, household, newScopeKey(), own)) {
+        current.set(household, id);
+        continue;
+      }
+      // Another member was quicker: their key reaches this account once they open ForTwo
+      const { data: theirs, error: theirError } = await db
+        .from('encryption_scopes')
+        .select('id')
+        .eq('household_id', household)
+        .is('retired_at', null)
+        .maybeSingle();
+      if (theirError) throw theirError;
+      if (theirs) current.set(household, theirs.id as string);
+    }
+    this.currentScopes = current;
+    this.scopesCheckedAt = Date.now();
 
     // Members who joined (or started over) since: seal the household key for them
     const { data: pending, error: pendingError } = await db.rpc('missing_scope_keys');
@@ -355,14 +407,16 @@ export class Vault {
     if (this.feedTitles()) await this.syncFeedKeys();
   }
 
-  private async createScope(id: string, household: string | null, key: Uint8Array<ArrayBuffer>, own: CryptoKey) {
+  private async createScope(id: string, household: string | null, key: Uint8Array<ArrayBuffer>, own: CryptoKey): Promise<boolean> {
     const { data, error } = await this.supabase.client.rpc('create_encryption_scope', {
       scope: id,
       household,
       sealed: await sealScopeKey(key, own),
     });
     if (error) throw error;
-    if (data === true) this.scopeKeys.set(id, key);
+    if (data !== true) return false;
+    this.scopeKeys.set(id, key);
+    return true;
   }
 
   private async syncFeedKeys() {
@@ -411,6 +465,8 @@ export class Vault {
     this.publicKey = this.personal = '';
     this.scopeKeys.clear();
     this.moduleKeys.clear();
+    this.currentScopes.clear();
+    this.scopesCheckedAt = 0;
     this.feedTitles.set(false);
     this.settle(new Error('Abgemeldet'));
     this.state.set('idle');
@@ -420,6 +476,8 @@ export class Vault {
 
 const NOT_UNLOCKED = 'Die Verschlüsselung ist auf diesem Gerät noch nicht entsperrt.';
 const RETRY_DELAYS_MS = [10_000, 30_000, 60_000];
+const SCOPE_CHECK_MS = 30_000;
+const MISSING_KEY = 'Der Schlüssel für diesen Haushalt fehlt auf diesem Konto noch. Er wird freigegeben, sobald ein anderes Mitglied ForTwo öffnet.';
 
 async function check(request: PromiseLike<{ error: { message: string } | null }>): Promise<void> {
   const { error } = await request;

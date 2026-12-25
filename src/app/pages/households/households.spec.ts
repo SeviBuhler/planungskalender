@@ -4,10 +4,12 @@ import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/route
 import { Households } from './households';
 import { Household, HouseholdMember, HouseholdModule, HouseholdStore } from '../../features/households/household-store';
 import { ConfirmService } from '../../components/confirm/confirm';
+import { Supabase } from '../../services/supabase';
 
 class FakeHouseholdStore {
   households: Household[] = [];
   left: string[] = [];
+  removed: [string, string, unknown][] = [];
   names = new Map<string, HouseholdMember[]>();
   namesFail = false;
 
@@ -35,8 +37,15 @@ class FakeHouseholdStore {
   async update(id: string, changes: Partial<Household>) {
     this.households = this.households.map((h) => (h.id === id ? { ...h, ...changes } : h));
   }
-  async leave(id: string) {
+  async removeMember(id: string, memberId: string, keep: { household: boolean; member: boolean }) {
+    this.removed.push([id, memberId, keep]);
+    this.names.set(id, (this.names.get(id) ?? []).filter((m) => m.id !== memberId));
+    this.households = this.households.map((h) => (h.id === id ? { ...h, memberCount: h.memberCount - 1, inviteCode: 'NEU12345' } : h));
+  }
+  leftWith: unknown[] = [];
+  async leave(id: string, keep?: unknown) {
     this.left.push(id);
+    this.leftWith.push(keep);
     this.households = this.households.filter((h) => h.id !== id);
   }
 }
@@ -52,6 +61,7 @@ describe('Households', () => {
       providers: [
         provideRouter([]),
         { provide: HouseholdStore, useValue: store },
+        { provide: Supabase, useValue: { userId: async () => 'me' } },
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(query) } } },
       ],
     }).compileComponents();
@@ -116,7 +126,7 @@ describe('Households', () => {
 
   it('shows the members by name', async () => {
     await twoPeople();
-    const items = [...fixture.nativeElement.querySelectorAll('[aria-label=Mitglieder] li')].map((li: Element) => li.textContent?.trim());
+    const items = [...fixture.nativeElement.querySelectorAll('[aria-label=Mitglieder] li > span')].map((li: Element) => li.textContent?.trim());
     expect(items).toEqual(['Sevi', 'Dana']);
   });
 
@@ -229,5 +239,45 @@ describe('Households', () => {
     await component.leave(component.households()[0]);
     expect(store.left).toEqual(['h1']);
     expect(component.households().length).toBe(0);
+  });
+
+  it('offers to remove the other members, not oneself', async () => {
+    await twoPeople();
+    const buttons = [...fixture.nativeElement.querySelectorAll('[aria-label=Mitglieder] li button')].map((b: Element) => b.getAttribute('aria-label'));
+    expect(buttons).toEqual(['Dana entfernen']);
+  });
+
+  it('removes a member only after confirming, with where the entries stay', async () => {
+    const household = await twoPeople();
+    const choose = vi.spyOn(TestBed.inject(ConfirmService), 'choose').mockResolvedValue(null);
+    const dana = { id: 'u2', name: 'Dana' };
+
+    await component.remove(component.households()[0], dana);
+    expect(store.removed).toEqual([]);
+
+    choose.mockResolvedValue([true, false]);
+    await component.remove(component.households()[0], dana);
+    expect(store.removed).toEqual([[household.id, 'u2', { household: true, member: false }]]);
+    expect(component.members().get(household.id)?.map((m) => m.name)).toEqual(['Sevi']);
+    expect(component.households()[0].inviteCode).toBe('NEU12345');
+    expect(choose.mock.calls[0][0]).toContain('neuen Schlüssel');
+    // Both are ticked at first: household and the removed person keep the entries
+    expect(choose.mock.calls[0][1].map((c) => c.checked)).toEqual([true, true]);
+  });
+
+  it('shows why a member could not be removed', async () => {
+    await twoPeople();
+    vi.spyOn(TestBed.inject(ConfirmService), 'choose').mockResolvedValue([true, true]);
+    vi.spyOn(store, 'removeMember').mockRejectedValue(new Error('Du bist nicht Mitglied dieses Haushalts'));
+    await component.remove(component.households()[0], { id: 'u2', name: 'Dana' });
+    expect(component.errorText()).toBe('Du bist nicht Mitglied dieses Haushalts');
+  });
+
+  it('asks where the entries stay when leaving a shared household', async () => {
+    await twoPeople();
+    const choose = vi.spyOn(TestBed.inject(ConfirmService), 'choose').mockResolvedValue([false, true]);
+    await component.leave(component.households()[0]);
+    expect(choose.mock.calls[0][1].map((c) => c.checked)).toEqual([true, true]);
+    expect(store.leftWith).toEqual([{ household: false, mine: true }]);
   });
 });

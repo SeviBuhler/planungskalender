@@ -88,7 +88,7 @@ class RecordingSupabase {
 }
 
 const plainVault = {
-  ready: async () => {}, decrypt: async (_m: string, text: string) => text, encrypt: async (_m: string, _s: string, text: string) => text, personalScope: () => 'me',
+  ready: async () => {}, decrypt: async (_m: string, text: string) => text, encrypt: async (_m: string, _s: string, text: string) => text, personalScope: () => 'me', scopeFor: async (h: string | null) => h ?? 'me', knownScope: (h: string | null) => h ?? 'me',
 } as unknown as Vault;
 
 describe('CalendarStore reminders per person', () => {

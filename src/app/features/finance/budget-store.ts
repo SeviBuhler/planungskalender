@@ -87,7 +87,7 @@ export class BudgetStore {
     await this.vault.ready(true);
     const { data, error } = await this.supabase.client
       .from('finance_plans')
-      .insert({ name: await this.vault.encrypt('finance', this.scope(householdId), name), household_id: householdId })
+      .insert({ name: await this.vault.encrypt('finance', await this.scope(householdId), name), household_id: householdId })
       .select(PLAN_COLUMNS)
       .single();
     if (error) throw error;
@@ -103,7 +103,7 @@ export class BudgetStore {
     const current = await this.planRow(id);
     if (changes.fromHouseholdId !== undefined && changes.fromHouseholdId !== current.household_id) throw new Error(CHANGED_ELSEWHERE);
     const householdId = changes.householdId === undefined ? current.household_id : changes.householdId;
-    const scope = this.scope(householdId);
+    const scope = await this.scope(householdId);
     const moves = householdId !== current.household_id;
     let name = changes.name;
     if (name === undefined) {
@@ -134,7 +134,7 @@ export class BudgetStore {
   // the next listing tries again
   private async repairMonths(planId: string) {
     try {
-      await this.encryptPlanMonths(planId, this.scope((await this.planRow(planId)).household_id));
+      await this.encryptPlanMonths(planId, await this.scope((await this.planRow(planId)).household_id));
     } catch (error) {
       console.error('Monate zurück verschlüsseln fehlgeschlagen', error);
       this.repairLater();
@@ -254,9 +254,14 @@ export class BudgetStore {
 
   // ---- Encryption ----
 
-  // The key a plan's content belongs to: its household, or the personal key of the owner
-  private scope(householdId: string | null): string {
-    return householdId ?? this.vault.personalScope();
+  // The key a plan's content belongs to: the current key of its household, or the personal key
+  // of the owner. Saving checks with the server; background upgrades use what is known here.
+  private scope(householdId: string | null): Promise<string> {
+    return this.vault.scopeFor(householdId);
+  }
+
+  private knownScope(householdId: string | null): string | null {
+    return this.vault.knownScope(householdId);
   }
 
   private async toPlan(row: PlanRow): Promise<FinancePlan> {
@@ -272,7 +277,7 @@ export class BudgetStore {
   }
 
   private async seal(householdId: string | null, budget: MonthBudget): Promise<SealedData> {
-    return { enc: await this.vault.encrypt('finance', this.scope(householdId), JSON.stringify(budget)) };
+    return { enc: await this.vault.encrypt('finance', await this.scope(householdId), JSON.stringify(budget)) };
   }
 
   // The month of the row counts, not the one inside the encrypted data
@@ -398,8 +403,8 @@ export class BudgetStore {
     for (const plan of data as PlanRow[]) {
       // Private plans of others are never visible; the check keeps it that way should RLS change
       if (plan.household_id === null && plan.owner_id !== userId) continue;
-      const scope = this.scope(plan.household_id);
-      if (!this.vault.hasScope(scope)) continue;
+      const scope = this.knownScope(plan.household_id);
+      if (!scope) continue;
       targets.set(plan.id, scope);
       // Only the owner may change the plan itself
       if (plan.owner_id !== userId || plan.name.startsWith(`e1:${scope}:`)) continue;
@@ -417,7 +422,7 @@ export class BudgetStore {
     // Moved on another device meanwhile: that device encrypts its months
     const { data: now, error: nowError } = await db.from('finance_plans').select(PLAN_COLUMNS);
     if (nowError) throw nowError;
-    const scopeNow = new Map((now as PlanRow[]).map((plan) => [plan.id, this.scope(plan.household_id)]));
+    const scopeNow = new Map((now as PlanRow[]).map((plan) => [plan.id, this.knownScope(plan.household_id)]));
     for (const [planId, scope] of targets) {
       try {
         if (scopeNow.get(planId) !== scope) continue;

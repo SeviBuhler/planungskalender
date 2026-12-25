@@ -98,8 +98,24 @@ export class HouseholdStore {
     return data as string;
   }
 
-  async leave(id: string): Promise<void> {
-    const { error } = await this.supabase.client.rpc('leave_household', { target: id });
+  // Removes another member. Their shared entries stay in the household (and pass to the current
+  // user) and/or go with them as a private copy. The household gets a new key (created here right
+  // away) and a new invite code.
+  async removeMember(id: string, memberId: string, keep: { household: boolean; member: boolean }): Promise<void> {
+    const { error } = await this.supabase.client.rpc('remove_household_member', {
+      target: id,
+      member: memberId,
+      keep_household: keep.household,
+      keep_member: keep.member,
+    });
+    if (error) throw error;
+    await this.vault.refresh();
+  }
+
+  // Own shared entries stay in the household (with the longest-standing member) and/or come along
+  // as private entries. The last member always takes them along.
+  async leave(id: string, keep: { household: boolean; mine: boolean } = { household: false, mine: true }): Promise<void> {
+    const { error } = await this.supabase.client.rpc('leave_household', { target: id, keep_household: keep.household, keep_mine: keep.mine });
     if (error) throw error;
   }
 }

@@ -74,7 +74,7 @@ async function seriesUuid(text: string): Promise<string> {
 }
 
 async function toRow(input: EventInput, vault: Vault) {
-  const scope = input.householdId ?? vault.personalScope();
+  const scope = await vault.scopeFor(input.householdId);
   return {
     title: await vault.encrypt('calendar', scope, input.title),
     description: input.description === null ? null : await vault.encrypt('calendar', scope, input.description),
@@ -239,11 +239,11 @@ export class CalendarStore {
     if (!owner) return;
     const { data: memberships, error } = await this.supabase.client.from('household_members').select('household_id').eq('user_id', owner);
     if (error) throw error;
-    const scopes: { scope: string; household: string | null }[] = [
-      { scope: this.vault.personalScope(), household: null },
-      ...(memberships ?? []).map((m) => ({ scope: m.household_id as string, household: m.household_id as string })),
-    ];
-    for (const { scope, household } of scopes.filter((s) => this.vault.hasScope(s.scope))) {
+    // Household events saved with an older key (before someone left or was removed) move to the current one
+    const scopes = [null, ...(memberships ?? []).map((m) => m.household_id as string)]
+      .map((household) => ({ scope: this.vault.knownScope(household), household }))
+      .filter((s): s is { scope: string; household: string | null } => s.scope !== null);
+    for (const { scope, household } of scopes) {
       let lastId = '00000000-0000-0000-0000-000000000000';
       for (;;) {
         let query = this.supabase.client

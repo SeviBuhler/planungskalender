@@ -6,6 +6,7 @@ import { ConfirmService } from '../../components/confirm/confirm';
 import { PageHeader } from '../../components/page-header/page-header';
 import { errorMessage } from '../../services/error-message';
 import { runBusy } from '../../services/busy';
+import { Supabase } from '../../services/supabase';
 
 @Component({
   selector: 'app-households',
@@ -21,12 +22,14 @@ export class Households {
   readonly members = signal(new Map<string, HouseholdMember[]>());
   // Household whose code was just copied or shared, for the short "Kopiert" note
   readonly copiedId = signal<string | null>(null);
+  readonly userId = signal<string | null>(null);
 
   newName = '';
   newModules = new Set<HouseholdModule>(['finance', 'calendar', 'shopping']);
   inviteCode = '';
 
-  constructor(private store: HouseholdStore, private confirm: ConfirmService, route: ActivatedRoute) {
+  constructor(private store: HouseholdStore, private confirm: ConfirmService, supabase: Supabase, route: ActivatedRoute) {
+    void supabase.userId().then((id) => this.userId.set(id));
     // An invitation link fills in the code: /households?code=ABCD1234
     this.inviteCode = route.snapshot.queryParamMap.get('code')?.trim().toUpperCase() ?? '';
     this.reload();
@@ -125,9 +128,35 @@ export class Households {
     await this.run(() => this.store.update(household.id, { name: name.trim() }));
   }
 
+  async remove(household: Household, member: HouseholdMember) {
+    const keep = await this.confirm.choose(
+      `${member.name} aus „${household.name}“ entfernen? Der Haushalt bekommt einen neuen Schlüssel und einen neuen Einladungscode, damit ${member.name} nichts Neues mehr lesen und nicht einfach wieder beitreten kann. Wo sollen die Termine, Finanzpläne und Einkaufslisten bleiben, die ${member.name} hier geteilt hat?`,
+      [
+        { label: 'Im Haushalt (sie gehören dann dir)', checked: true },
+        { label: `Bei ${member.name}, als private Kopie`, checked: true },
+      ],
+      'Entfernen'
+    );
+    if (keep) await this.run(() => this.store.removeMember(household.id, member.id, { household: keep[0], member: keep[1] }));
+  }
+
   async leave(household: Household) {
-    const last = household.memberCount === 1 ? ' Du bist das letzte Mitglied, der Haushalt wird gelöscht.' : '';
-    if (!(await this.confirm.ask(`Haushalt „${household.name}“ verlassen? Deine geteilten Finanzpläne, Termine und Einkaufslisten darin werden wieder privat.${last}`, 'Verlassen'))) return;
-    await this.run(() => this.store.leave(household.id));
+    if (household.memberCount === 1) {
+      const ok = await this.confirm.ask(
+        `Haushalt „${household.name}“ verlassen? Du bist das letzte Mitglied, der Haushalt wird gelöscht. Deine geteilten Finanzpläne, Termine und Einkaufslisten darin werden wieder privat.`,
+        'Verlassen'
+      );
+      if (ok) await this.run(() => this.store.leave(household.id));
+      return;
+    }
+    const keep = await this.confirm.choose(
+      `Haushalt „${household.name}“ verlassen? Wo sollen die Termine, Finanzpläne und Einkaufslisten bleiben, die du hier geteilt hast?`,
+      [
+        { label: 'Im Haushalt (sie gehen an das Mitglied, das am längsten dabei ist)', checked: true },
+        { label: 'Bei mir, als private Kopie', checked: true },
+      ],
+      'Verlassen'
+    );
+    if (keep) await this.run(() => this.store.leave(household.id, { household: keep[0], mine: keep[1] }));
   }
 }

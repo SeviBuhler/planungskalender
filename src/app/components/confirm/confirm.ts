@@ -1,9 +1,16 @@
 import { Component, Injectable, signal } from '@angular/core';
 
+export interface Choice {
+  label: string;
+  checked: boolean;
+}
+
 interface Question {
   message: string;
   confirmLabel: string;
   cancelLabel: string;
+  // Optional checkboxes; at least one must stay ticked
+  choices: ReturnType<typeof signal<Choice[]>> | null;
   resolve: (answer: boolean) => void;
 }
 
@@ -15,7 +22,25 @@ export class ConfirmService {
   // Escape, a tap next to the dialog and the cancel button answer false
   ask(message: string, confirmLabel = 'OK', cancelLabel = 'Abbrechen'): Promise<boolean> {
     this.question()?.resolve(false);
-    return new Promise((resolve) => this.question.set({ message, confirmLabel, cancelLabel, resolve }));
+    return new Promise((resolve) => this.question.set({ message, confirmLabel, cancelLabel, choices: null, resolve }));
+  }
+
+  // Asks with checkboxes: resolves with the ticked state of each, or null when cancelled
+  async choose(message: string, choices: Choice[], confirmLabel = 'OK', cancelLabel = 'Abbrechen'): Promise<boolean[] | null> {
+    this.question()?.resolve(false);
+    const state = signal(choices.map((c) => ({ ...c })));
+    const ok = await new Promise<boolean>((resolve) => this.question.set({ message, confirmLabel, cancelLabel, choices: state, resolve }));
+    return ok ? state().map((c) => c.checked) : null;
+  }
+
+  toggle(index: number) {
+    this.question()?.choices?.update((list) => list.map((c, i) => (i === index ? { ...c, checked: !c.checked } : c)));
+  }
+
+  // The confirm button is off while every checkbox is cleared
+  canConfirm(): boolean {
+    const choices = this.question()?.choices?.();
+    return !choices || choices.some((c) => c.checked);
   }
 
   answer(value: boolean) {
@@ -34,9 +59,19 @@ export class ConfirmService {
         <section class="w-full max-w-sm rounded-2xl bg-surface text-fg shadow-2xl p-5 flex flex-col gap-4"
                  role="alertdialog" aria-modal="true" animate.enter="anim-dialog-in" animate.leave="anim-dialog-out" (click)="$event.stopPropagation()">
           <p>{{ q.message }}</p>
+          @if (q.choices) {
+            <div class="flex flex-col gap-2">
+              @for (c of q.choices(); track $index) {
+                <label class="flex items-start gap-2">
+                  <input type="checkbox" class="mt-1" [checked]="c.checked" (change)="confirm.toggle($index)" />
+                  <span>{{ c.label }}</span>
+                </label>
+              }
+            </div>
+          }
           <div class="flex justify-end gap-2">
             <button class="px-4 py-2 rounded-lg hover:bg-deep transition-colors" (click)="confirm.answer(false)">{{ q.cancelLabel }}</button>
-            <button class="px-4 py-2 rounded-lg shadow bg-red-600 hover:bg-red-500 text-white transition-colors" (click)="confirm.answer(true)">{{ q.confirmLabel }}</button>
+            <button class="px-4 py-2 rounded-lg shadow bg-red-600 hover:bg-red-500 text-white transition-colors disabled:opacity-50" [disabled]="!confirm.canConfirm()" (click)="confirm.answer(true)">{{ q.confirmLabel }}</button>
           </div>
         </section>
       </div>

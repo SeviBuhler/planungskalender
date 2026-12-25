@@ -28,8 +28,19 @@ class FakeVault {
   version = 0;
   keysVersion = () => this.version;
   async ready(ask = false) { this.readyCalls.push(ask); }
+  // Household id → current scope (after someone left or was removed); otherwise the household id
+  current = new Map<string, string>();
   personalScope() { return PERSONAL; }
   hasScope(scope: string) { return this.scopes.has(scope); }
+  knownScope(household: string | null) {
+    const scope = household === null ? PERSONAL : (this.current.get(household) ?? household);
+    return this.scopes.has(scope) ? scope : null;
+  }
+  async scopeFor(household: string | null) {
+    const scope = this.knownScope(household);
+    if (!scope) throw new Error('Schlüssel fehlt');
+    return scope;
+  }
   async encrypt(_module: string, scope: string, text: string) {
     if (!this.scopes.has(scope)) throw new Error('Schlüssel fehlt');
     return `e1:${scope}:${btoa(encodeURIComponent(text))}`;
@@ -297,6 +308,21 @@ describe('BudgetStore', () => {
       expect(enc(db.row('p1', '2026-10')['data'])).toMatch(/^e1:personal-a:/);
     });
 
+    it('moves a household plan to the new household key after someone was removed', async () => {
+      db.plan('p1', 'e1:household-1:' + btoa('Plan'), HOME);
+      db.month('p1', { enc: `e1:household-1:${btoa(encodeURIComponent(JSON.stringify(BUDGET)))}` });
+      vault.scopes.add('household-1b');
+      vault.current.set(HOME, 'household-1b');
+      await store.listPlans();
+      expect(db.tables['finance_plans'][0]['name']).toMatch(/^e1:household-1b:/);
+      expect(enc(db.row('p1', '2026-10')['data'])).toMatch(/^e1:household-1b:/);
+      expect(await store.load('p1', '2026-10')).toEqual(BUDGET);
+
+      // New saves use the new key as well
+      await store.save('p1', { ...BUDGET, month: '2026-11' }, null);
+      expect(enc(db.row('p1', '2026-11')['data'])).toMatch(/^e1:household-1b:/);
+    });
+
     it('leaves alone what it cannot read or whose key is missing', async () => {
       db.plan('p2', 'Fremd', 'household-2', OTHER);
       db.month('p2', BUDGET);
@@ -503,6 +529,8 @@ describe('BudgetStore', () => {
       keysVersion: () => 0,
       personalScope: () => PERSONAL,
       hasScope: (scope: string) => keys.has(scope),
+      knownScope: (household: string | null) => household ?? PERSONAL,
+      scopeFor: async (household: string | null) => household ?? PERSONAL,
       encrypt: async (_m: string, scope: string, text: string) => encryptText(keys.get(scope)!, scope, text),
       decrypt: async (_m: string, value: string) => {
         if (!isEncrypted(value)) return value;
