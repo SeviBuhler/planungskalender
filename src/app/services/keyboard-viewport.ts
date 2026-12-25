@@ -11,12 +11,15 @@ export class KeyboardViewport {
     const viewport = window.visualViewport;
     if (!viewport) return;
     const root = document.documentElement;
+    let wasCovered = false;
     const update = () => {
       // Only while the keyboard (or zoom) takes space; otherwise the CSS keeps its usual sizes
       const covered = window.innerHeight - viewport.height > 1;
       root.style.setProperty('--vv-height', covered ? `${viewport.height}px` : '');
       root.style.setProperty('--vv-top', covered ? `${viewport.offsetTop}px` : '');
-      if (covered) this.revealFocused();
+      // Only when the keyboard has just opened: on later viewport scrolls the user may be scrolling the card
+      if (covered && !wasCovered) this.revealFocused();
+      wasCovered = covered;
     };
     viewport.addEventListener('resize', update);
     viewport.addEventListener('scroll', update);

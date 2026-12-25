@@ -8,7 +8,7 @@ const SLOP_PX = 10;
 // Swipe a row to the left to delete it, like in mail apps. Vertical moves stay scrolling;
 // a short or vertical move snaps back. The × on the row stays for mouse and keyboard.
 // The space the row leaves shows a red "Löschen"; once letting go deletes, it turns darker and
-// says "Loslassen zum Löschen".
+// says "Loslassen" (short enough to fit the field at that point).
 @Directive({
   selector: '[appSwipeDelete]',
   host: {
@@ -60,7 +60,7 @@ export class SwipeDelete {
       const past = -this.dx > this.el.offsetWidth * THRESHOLD;
       this.under.style.width = `${-this.dx}px`;
       this.under.classList.toggle('past', past);
-      this.under.lastElementChild!.textContent = past ? 'Loslassen zum Löschen' : 'Löschen';
+      this.under.lastElementChild!.textContent = past ? 'Loslassen' : 'Löschen';
     }
   }
 
@@ -93,7 +93,13 @@ export class SwipeDelete {
     this.el.style.transform = '';
     const under = this.under;
     this.under = null;
-    if (under) setTimeout(() => under.remove(), 150); // after sliding back
+    if (under) {
+      setTimeout(() => {
+        under.remove();
+        // The list clips only while a red field is there (it would also clip focus rings)
+        if (this.el.parentElement && !this.el.parentElement.querySelector('.swipe-delete-under')) this.el.parentElement.style.overflowX = '';
+      }, 150); // after sliding back
+    }
   }
 
   // The tap that ends a swipe must not also open the item for editing

@@ -150,7 +150,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   /* A field scrolled into view stops above a sticky footer (e.g. Speichern in the event form) */
-  scroll-padding-bottom: 5rem;
+  scroll-padding-bottom: 8rem; /* also when the footer buttons wrap onto two lines */
 }
 /* In a dialog card that is a flex column, a text box would rather shrink to one line than let the
    card scroll (seen in the event form once a household adds the participants): keep its height */
@@ -238,4 +238,4 @@ html.dark { color-scheme: dark; }
   background: var(--color-red-600); color: white; font-weight: 600; font-size: 0.875rem;
 }
 .swipe-delete-under svg { width: 1.1rem; height: 1.1rem; flex-shrink: 0; }
-.swipe-delete-under.past { background: var(--color-red-700); justify-content: flex-start; padding-left: 1rem; }
+.swipe-delete-under.past { background: var(--color-red-700); }
