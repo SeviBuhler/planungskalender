@@ -477,4 +477,24 @@ describe('Households', () => {
     expect(component.errorText()).toContain('offline');
     expect(component.households()[0].name).toBe('Wir zwei');
   });
+
+  it('creates once and folds the form after waiting for a rename, and drops older unrelated errors', async () => {
+    const household = await twoPeople();
+    component.addOpen.set(true);
+    await component.create(); // no name: "Bitte einen Namen eingeben"
+    expect(component.errorText()).toBeTruthy();
+    vi.spyOn(store, 'update').mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    const create = vi.spyOn(store, 'create');
+    component.editingName.set(household.id);
+    const rename = component.finishRename(household, 'Neu');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    component.newName = 'Zweiter';
+    await Promise.all([component.create(), component.create()]);
+    await rename;
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(component.addOpen()).toBe(false);
+    expect(component.errorText()).toBe('');
+  });
 });

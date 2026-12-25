@@ -51,11 +51,15 @@ export class Households {
   private async run(action: () => Promise<unknown>, focusAfter: Element | null | (() => Element | null) = document.activeElement): Promise<boolean> {
     // A rename saving in the background is not a double tap: wait for it instead of dropping this change,
     // and keep its error message (runBusy clears the message when it starts)
-    let renameError = '';
+    let waited = false;
+    if (this.renameSaving && this.waiting) return false; // a second tap while the first one waits
     while (this.renameSaving) {
+      waited = this.waiting = true;
       await new Promise((resolve) => setTimeout(resolve, 50));
-      renameError = this.errorText();
     }
+    if (waited) this.waiting = false;
+    const renameError = waited ? this.renameError : '';
+    this.renameError = '';
     let done = false;
     await runBusy(this.busy, async () => {
       await action();
@@ -203,6 +207,7 @@ export class Households {
         await this.store.update(id, { name: trimmed });
       } catch (error) {
         this.errorText.set(errorMessage(error));
+        this.renameError = this.errorText();
         if (this.pendingNames.get(id) === trimmed) this.pendingNames.delete(id); // back to the saved name
       } finally {
         if (this.pendingNames.get(id) === trimmed) this.pendingNames.delete(id);
@@ -217,6 +222,8 @@ export class Households {
   private renames: Promise<void> = Promise.resolve();
   private readonly pendingNames = new Map<string, string>();
   private renameSaving = false;
+  private waiting = false; // a change waits for a rename
+  private renameError = ''; // the message of a failed rename, kept when a waiting change runs after it
   private leftIndex = 0;
 
   // Escape closes the ⋯ menu and gives focus back to its button
