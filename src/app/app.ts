@@ -7,6 +7,7 @@ import { Supabase } from './services/supabase';
 import { ThemeService } from './services/theme';
 import { NavSideService } from './services/nav-side';
 import { Vault } from './features/crypto/vault';
+import { KeyboardViewport } from './services/keyboard-viewport';
 
 @Component({
   selector: 'app-root',
@@ -23,6 +24,7 @@ export class App {
   private readonly vault = inject(Vault);
 
   constructor() {
+    inject(KeyboardViewport).start();
     // Unlocks with the key stored on this device, whatever page opens first, so household keys
     // are shared without visiting the calendar
     this.supabase.sessionReady.then((session) => session && this.vault.restore());
