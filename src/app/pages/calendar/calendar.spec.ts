@@ -675,13 +675,30 @@ describe('Calendar', () => {
     expect(component.form()?.title).toBe('Zahnarzt');
   });
 
-  it('deletes from the detail view after asking and closes it with Escape', async () => {
-    const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
-    component.editEvent(store.events[0]);
+  it('deletes from the detail view at once with Rückgängig and closes it with Escape', async () => {
+    await fixture.whenStable();
+    const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask');
+    const zahnarzt = store.events[0];
+    const shown = () => component.pages()[1].monthDays.flatMap((d) => d.events.map((e) => e.id));
+    component.editEvent(zahnarzt);
     await component.deleteDetail();
-    expect(ask).toHaveBeenCalledWith('Termin „Zahnarzt“ löschen?', 'Löschen');
-    expect(store.events).toEqual([]);
+    expect(ask).not.toHaveBeenCalled();
     expect(component.detail()).toBeNull();
+    expect(shown()).not.toContain('x');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-undo-toast')?.textContent).toContain('Zahnarztgelöscht');
+
+    // Rückgängig: nothing was deleted on the server
+    component.undoDelete();
+    expect(shown()).toContain('x');
+    expect(store.events).toEqual([zahnarzt]);
+
+    // Without Rückgängig the delete happens once the time is up
+    component.editEvent(zahnarzt);
+    await component.deleteDetail();
+    await component.commitDelete();
+    expect(store.events).toEqual([]);
+    expect(component.pendingDelete()).toBeNull();
 
     component.editEvent({ id: 'y', title: 'Kino', start: new Date(2026, 9, 29, 20), end: new Date(2026, 9, 29, 22), allDay: false, ownerId: 'me', householdId: null, category: null, seriesId: null, recurrence: null, recurrenceUntil: null, reminderMinutes: null, birthYear: null, description: null });
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
@@ -707,5 +724,36 @@ describe('Calendar', () => {
     expect(whenLabel({ ...base, allDay: true, start: new Date(2026, 11, 27), end: new Date(2026, 11, 28) })).toBe('Sonntag, 27. Dezember 2026 · ganztägig');
     expect(whenLabel({ ...base, start: new Date(2026, 11, 27, 22), end: new Date(2026, 11, 28) })).toBe('Sonntag, 27. Dezember 2026 · 22:00–24:00');
     expect(whenLabel({ ...base, start: new Date(2026, 11, 27, 23), end: new Date(2026, 11, 28, 1) })).toBe('Sonntag, 27. Dezember 2026, 23:00 bis Montag, 28. Dezember 2026, 01:00');
+  });
+
+  it('joins the tiles of an event over several days in the month view', () => {
+    const trip = { ...store.events[0], allDay: true, start: new Date(2026, 11, 26), end: new Date(2026, 11, 30) }; // Sa 26. – Di 29.
+    expect(component.runOf(trip, new Date(2026, 11, 26))).toEqual({ before: false, after: true, quiet: false, width: 'calc(100% + 4px)' });
+    expect(component.runOf(trip, new Date(2026, 11, 27))).toEqual({ before: true, after: true, quiet: true, width: 'calc(100% + 8px)' });
+    // Monday starts a new row: the title shows again
+    expect(component.runOf(trip, new Date(2026, 11, 28)).quiet).toBe(false);
+    expect(component.runOf(trip, new Date(2026, 11, 29))).toEqual({ before: true, after: false, quiet: true, width: 'calc(100% + 4px)' });
+    expect(component.runOf(store.events[0], new Date(2026, 9, 28))).toEqual({ before: false, after: false, quiet: false, width: null });
+  });
+
+  it('commits a waiting delete before the next one, once only, and brings the event back when it fails', async () => {
+    await fixture.whenStable();
+    const second = { ...store.events[0], id: 'y', title: 'Kino', start: new Date(2026, 9, 29, 20), end: new Date(2026, 9, 29, 22) };
+    store.events.push(second);
+    await component.reload();
+    const remove = vi.spyOn(store, 'delete');
+    component.editEvent(store.events[0]);
+    await component.deleteDetail();
+    await component.deleteDetail(); // double tap: nothing more
+    component.editEvent(second);
+    await component.deleteDetail();
+    await fixture.whenStable();
+    expect(remove.mock.calls).toEqual([['x']]);
+    expect(component.pendingDelete()?.id).toBe('y');
+
+    remove.mockRejectedValueOnce(new Error('offline'));
+    await component.commitDelete();
+    expect(component.errorText()).toBe('offline');
+    expect(component.pages()[1].monthDays.flatMap((d) => d.events.map((e) => e.id))).toContain('y');
   });
 });

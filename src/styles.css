@@ -209,3 +209,7 @@ html.dark { color-scheme: dark; }
   body:has(app-page-header) .update-banner { padding-bottom: calc(0.75rem + env(safe-area-inset-bottom)); padding-left: var(--bar-room); }
   .nav-right body:has(app-page-header) .update-banner { padding-left: 0.75rem; padding-right: var(--bar-room); }
 }
+
+/* Checkboxes and radio buttons in the brand violet instead of the browser's blue */
+:root { accent-color: var(--color-brand); }
+.dark { accent-color: var(--color-brand-soft); }

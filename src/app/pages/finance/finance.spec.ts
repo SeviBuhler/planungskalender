@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
-import { Finance } from './finance';
+import { Finance, EXAMPLE_ROWS } from './finance';
 import { BudgetConflict, BudgetLocked, BudgetStore, FinancePlan } from '../../features/finance/budget-store';
 import { Vault } from '../../features/crypto/vault';
 import { ConfirmService } from '../../components/confirm/confirm';
@@ -129,8 +129,9 @@ describe('Finance', () => {
     await fixture.whenStable();
   }
 
-  async function createPlan(name: string, choice = 'private') {
+  async function createPlan(name: string, choice = 'private', example = false) {
     component.openNewPlan();
+    component.withExample = example;
     component.planName = name;
     component.householdChoice = choice;
     await component.createPlan();
@@ -162,6 +163,30 @@ describe('Finance', () => {
     expect(store.plans).toEqual([{ id: 'p1', name: 'Mein Budget', ownerId: ME, householdId: null }]);
     expect(component.state()).toBe('ready');
     expect(component.budget()).toEqual({ month: '2026-10', startBalance: 0, carryOverride: null, incomes: [], expenses: [], priorities: [] });
+  });
+
+  it('fills the first plan with example rows on request and shows the hints until Verstanden', async () => {
+    await create();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Mit Beispiel starten');
+    await createPlan('Mein Budget', 'private', true);
+    fixture.detectChanges();
+    expect(component.budget()).toMatchObject(EXAMPLE_ROWS);
+    expect(component.expenseChanges()).toEqual([]);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('So funktioniert der Plan');
+    component.dismissHints();
+    fixture.detectChanges();
+    expect(el.textContent).not.toContain('So funktioniert der Plan');
+    expect(localStorage.getItem('fortwo.financeHintsSeen')).toBe('1');
+
+    // A second plan starts empty and offers no example
+    component.openNewPlan();
+    fixture.detectChanges();
+    expect(el.textContent).not.toContain('Mit Beispiel starten');
+    component.planName = 'Zweiter';
+    await component.createPlan();
+    expect(component.budget().incomes).toEqual([]);
   });
 
   it('adds a monthly expense from the + in the header and puts the cursor in its name', async () => {
@@ -465,6 +490,36 @@ describe('Finance', () => {
       component.setItem('expenses', 0, 'amountPerUnit', 1400); // back as it was
       fixture.detectChanges();
       expect(offer()).toBeUndefined();
+    });
+
+    it('removes a row at once and puts it back at its place with Rückgängig', async () => {
+      await open();
+      const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask');
+      const names = () => component.budget().expenses.map((e) => e.name);
+      const before = names();
+      component.removeItem('expenses', 1);
+      expect(ask).not.toHaveBeenCalled();
+      expect(names()).toEqual(before.filter((_, i) => i !== 1));
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('app-undo-toast')?.textContent).toContain(`${before[1]}gelöscht`);
+      component.undoRemove();
+      expect(names()).toEqual(before);
+      expect(component.removedRow()).toBeNull();
+    });
+
+    it('does not put a removed row into another plan that was opened meanwhile', async () => {
+      store.plans.push({ id: 'p9', name: 'Ferien', ownerId: ME, householdId: null });
+      store.rows.set('p9/2026-10', month('2026-10', [expense('Hotel', 500)]));
+      await open();
+      await component.selectPlan('p0');
+      component.removeItem('expenses', 0);
+      await component.selectPlan('p9');
+      expect(component.plan()?.id).toBe('p9');
+      expect(component.budget().month).toBe('2026-10');
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('app-undo-toast')).toBeNull();
+      component.undoRemove();
+      expect(component.budget().expenses.map((e) => e.name)).toEqual(['Hotel']);
     });
 
     it('takes a changed, added and removed monthly expense into the saved later months', async () => {

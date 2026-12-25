@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, output, signal } from '@angular/core';
+import { Component, ElementRef, Injector, OnInit, afterNextRender, computed, inject, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IconButton } from '../../../components/icon-button/icon-button';
 import { CHAINS, Chain, ChainResult, StorePrices, StoreProduct, chainLabel, formatPrice } from '../../../features/shopping/store-prices';
@@ -52,12 +52,21 @@ export class StoreDeals implements OnInit {
 
   constructor(readonly stores: StorePrices) {}
 
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+
   ngOnInit() {
     this.loadDeals();
   }
 
   toggleMenu(menu: 'info' | 'stores') {
     this.menu.set(this.menu() === menu ? null : menu);
+  }
+
+  // The button in the empty state opens the list at the top; keyboard focus goes along to the first store
+  chooseStores() {
+    this.menu.set('stores');
+    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>('[data-store-list] input')?.focus(), { injector: this.injector });
   }
 
   chosen(chain: Chain): boolean {

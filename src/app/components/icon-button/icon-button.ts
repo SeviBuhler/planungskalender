@@ -1,6 +1,6 @@
 import { Component, computed, input } from '@angular/core';
 
-// Small square button with an × icon, used for removing rows and closing panels. Put it on a <button> and give it an aria-label
+// Small square button with a quiet × icon, used for removing rows and closing panels. Put it on a <button> and give it an aria-label
 @Component({
   selector: 'button[appIconButton]',
   template: `
@@ -11,13 +11,14 @@ import { Component, computed, input } from '@angular/core';
   host: {
     type: 'button',
     class:
-      'inline-flex size-10 sm:size-9 shrink-0 items-center justify-center justify-self-end rounded-lg bg-raised shadow-sm ring-1 ring-black/5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 active:scale-95',
+      'inline-flex size-10 sm:size-9 shrink-0 items-center justify-center justify-self-end rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 active:scale-95',
     '[class]': 'toneClass()',
   },
 })
 export class IconButton {
   readonly tone = input<'danger' | 'neutral'>('danger');
   readonly toneClass = computed(() =>
-    this.tone() === 'danger' ? 'text-danger hover:bg-danger-softer hover:ring-red-300' : 'text-muted hover:bg-raised-soft hover:ring-indigo-300',
+    // Quiet grey until hovered: a column of red boxes drew more attention than the rows themselves
+    this.tone() === 'danger' ? 'text-faint hover:text-danger hover:bg-danger-softer' : 'text-muted hover:bg-raised-soft',
   );
 }

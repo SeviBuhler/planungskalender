@@ -87,4 +87,20 @@ describe('ConfirmDialog', () => {
     service.answer(false);
     expect(await answer).toBeNull();
   });
+
+  it('gives the focus back to the button that asked, as soon as there is an answer', async () => {
+    const service = TestBed.inject(ConfirmService);
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+    const answer = service.ask('Sicher?');
+    const other = document.createElement('button');
+    document.body.appendChild(other);
+    other.focus(); // the dialog's own button
+    service.answer(false);
+    expect(await answer).toBe(false);
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+    other.remove();
+  });
 });

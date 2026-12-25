@@ -3,10 +3,11 @@ import { CalendarView } from '../../features/calendar/calendar-layout';
 import { GLASS } from '../page-header/page-header';
 
 // Also used by the view buttons above the calendar on larger screens
-export const VIEWS: { view: CalendarView; label: string; icon: string }[] = [
+// phoneLabel: this picker is phones only, where the week view shows three days
+export const VIEWS: { view: CalendarView; label: string; phoneLabel?: string; icon: string }[] = [
   { view: 'year', label: 'Jahr', icon: 'M4 4h4v4H4zM10 4h4v4h-4zM16 4h4v4h-4zM4 10h4v4H4zM10 10h4v4h-4zM16 10h4v4h-4zM4 16h4v4H4zM10 16h4v4h-4zM16 16h4v4h-4z' },
   { view: 'month', label: 'Monat', icon: 'M6 4.5h12A2.5 2.5 0 0 1 20.5 7v11a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 18V7A2.5 2.5 0 0 1 6 4.5zM3.5 9h17M9.2 9v11.5M14.8 9v11.5M3.5 14.7h17' },
-  { view: 'week', label: 'Woche', icon: 'M6 4.5h12A2.5 2.5 0 0 1 20.5 7v11a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 18V7A2.5 2.5 0 0 1 6 4.5zM3.5 9h17M9.2 9v11.5M14.8 9v11.5' },
+  { view: 'week', label: 'Woche', phoneLabel: '3 Tage', icon: 'M6 4.5h12A2.5 2.5 0 0 1 20.5 7v11a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 18V7A2.5 2.5 0 0 1 6 4.5zM3.5 9h17M9.2 9v11.5M14.8 9v11.5' },
   { view: 'day', label: 'Tag', icon: 'M6 4.5h12A2.5 2.5 0 0 1 20.5 7v11a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 18V7A2.5 2.5 0 0 1 6 4.5zM3.5 9h17M7 13h10M7 16.5h6' },
 ];
 
@@ -19,7 +20,7 @@ export const VIEWS: { view: CalendarView; label: string; icon: string }[] = [
     '(document:keydown.escape)': 'open.set(false)',
   },
   template: `
-    <button type="button" aria-haspopup="menu" [attr.aria-expanded]="open()" [attr.aria-label]="'Ansicht: ' + current().label"
+    <button type="button" aria-haspopup="menu" [attr.aria-expanded]="open()" [attr.aria-label]="'Ansicht: ' + (current().phoneLabel ?? current().label)"
             [class]="'flex h-11 items-center gap-0.5 rounded-full pl-3 pr-2 text-brand dark:text-brand-soft active:scale-95 transition-transform ' + glass"
             (click)="open.set(!open())">
       <svg class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path [attr.d]="current().icon" /></svg>
@@ -33,7 +34,7 @@ export const VIEWS: { view: CalendarView; label: string; icon: string }[] = [
                   [class]="'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left ' + (option.view === view()
                     ? 'bg-brand/15 font-semibold text-brand dark:text-brand-soft' : 'text-ink hover:bg-highlight dark:text-sky-100 dark:hover:bg-indigo-800')">
             <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path [attr.d]="option.icon" /></svg>
-            {{ option.label }}
+            {{ option.phoneLabel ?? option.label }}
             @if (option.view === view()) { <span class="ml-auto" aria-hidden="true">✓</span> }
           </button>
         }

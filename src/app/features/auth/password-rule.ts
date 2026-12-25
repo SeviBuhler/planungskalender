@@ -20,3 +20,13 @@ export function passwordRuleError(password: string): string | null {
   const problems = passwordProblems(password);
   return problems.length ? `Dem Passwort fehlt noch: ${problems.join(', ')}.` : null;
 }
+
+// Each part of the rule with whether the password meets it, for the live checklist under the field
+export function passwordChecks(password: string): { label: string; ok: boolean }[] {
+  return [
+    { label: `Mindestens ${MIN_PASSWORD_LENGTH} Zeichen`, ok: [...password].length >= MIN_PASSWORD_LENGTH },
+    { label: 'Gross- und Kleinbuchstaben', ok: /\p{Lu}/u.test(password) && /\p{Ll}/u.test(password) },
+    { label: '1 Zahl', ok: /\p{N}/u.test(password) },
+    { label: '2 Sonderzeichen, z. B. ! ? - #', ok: (password.match(/[^\p{L}\p{N}\s]/gu) ?? []).length >= 2 },
+  ];
+}

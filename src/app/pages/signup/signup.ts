@@ -4,7 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router'
 import { DEFAULT_PAGE, safeReturnUrl } from '../../features/auth/return-url';
 import { FormsModule } from '@angular/forms';
 import { authErrorText, codeCheckText } from '../../features/auth/auth-error';
-import { PASSWORD_RULE_TEXT, passwordRuleError } from '../../features/auth/password-rule';
+import { PASSWORD_RULE_TEXT, passwordChecks, passwordRuleError } from '../../features/auth/password-rule';
 import { readCodeFromClipboard } from '../../features/auth/paste-code';
 import { runBusy } from '../../services/busy';
 
@@ -23,6 +23,7 @@ export class Signup {
   code: string = '';
 
   readonly passwordRule = PASSWORD_RULE_TEXT;
+  readonly passwordChecks = passwordChecks;
   readonly step = signal<'form' | 'code'>('form');
   readonly busy = signal(false);
   readonly errorText = signal('');

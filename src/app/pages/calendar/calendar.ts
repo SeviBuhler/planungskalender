@@ -41,11 +41,13 @@ import { ReminderDialog } from './reminder-dialog';
 import { ImportDialog } from './import-dialog';
 import { EventFormDialog } from './event-form-dialog';
 import { EventDetail } from './event-detail';
+import { UndoToast } from '../../components/undo-toast/undo-toast';
 import { EventLabel } from './event-label';
 import { SwipeTrack } from './swipe-track';
 import { GLASS, PHONE_MENU_ITEM, PageHeader } from '../../components/page-header/page-header';
 import { VIEWS as VIEW_OPTIONS, ViewPicker } from '../../components/view-picker/view-picker';
 import { ScrollToHour } from './scroll-to-hour';
+import { ScrollIntoView } from './scroll-into-view';
 import { errorMessage } from '../../services/error-message';
 import { readSetting, writeSetting } from '../../services/local-setting';
 
@@ -57,6 +59,8 @@ const COMPACT_DAYS = 3;
 const VIEW_KEY = 'fortwo.calendarView';
 const MAX_TILES = 3;
 const MORNING = 7;
+// A deleted event waits this long for "Rückgängig" before it is deleted on the server
+const UNDO_MS = 5000;
 
 // Hour a time grid opens at: today shortly before now, other days at the first event, else the morning
 export function startHour(positioned: PositionedEvent[][], now: Date | null): number {
@@ -96,10 +100,15 @@ function rangeTitle(first: Date, last: Date): string {
 
 @Component({
   selector: 'app-calendar',
-  imports: [PageHeader, ViewPicker, SubscribeDialog, ReminderDialog, ImportDialog, EventFormDialog, EventDetail, EventLabel, ScrollToHour],
+  imports: [PageHeader, ViewPicker, SubscribeDialog, ReminderDialog, ImportDialog, EventFormDialog, EventDetail, EventLabel, ScrollToHour, ScrollIntoView, UndoToast],
   templateUrl: './calendar.html',
   styleUrl: './calendar.css',
-  host: { '(document:keydown.escape)': '!$event.defaultPrevented && dismiss()' },
+  host: {
+    '(document:keydown.escape)': '!$event.defaultPrevented && dismiss()',
+    // The app goes to the background or closes: a waiting delete happens now, not never
+    '(document:visibilitychange)': 'onVisibilityChange()',
+    '(window:pagehide)': 'commitDelete()',
+  },
 })
 export class Calendar {
   readonly weekdays = WEEKDAYS;
@@ -142,6 +151,11 @@ export class Calendar {
   readonly form = signal<EventForm | null>(null);
   // Event shown read-only after a tap; "Bearbeiten" opens the form
   readonly detail = signal<CalendarEvent | null>(null);
+  // Deleted, but "Rückgängig" can still bring it back; the server delete runs once the time is up
+  readonly pendingDelete = signal<CalendarEvent | null>(null);
+  private deleteTimer: ReturnType<typeof setTimeout> | undefined;
+  // Deletes on their way to the server: still hidden, no longer undoable
+  readonly deleting = signal<string[]>([]);
   private openedForm: EventForm | null = null; // as it was when the dialog opened
   // While saving or deleting: the buttons are locked so a double tap does not save twice
   readonly saving = signal(false);
@@ -232,10 +246,12 @@ export class Calendar {
     });
   });
 
-  // Shared events of households that switched the calendar module off stay hidden
-  private readonly visibleEvents = computed(() =>
-    this.events().filter((e) => e.householdId === null || this.calendarHouseholds().some((h) => h.id === e.householdId))
-  );
+  // Shared events of households that switched the calendar module off stay hidden, and so does
+  // an event that waits to be deleted
+  private readonly visibleEvents = computed(() => {
+    const hidden = new Set([this.pendingDelete()?.id, ...this.deleting()]);
+    return this.events().filter((e) => !hidden.has(e.id) && (e.householdId === null || this.calendarHouseholds().some((h) => h.id === e.householdId)));
+  });
 
   private loadToken = 0;
 
@@ -263,7 +279,10 @@ export class Calendar {
       inject(DestroyRef).onDestroy(() => query.removeEventListener('change', update));
     }
     const clock = setInterval(() => this.now.set(new Date()), 60_000);
-    inject(DestroyRef).onDestroy(() => clearInterval(clock));
+    inject(DestroyRef).onDestroy(() => {
+      clearInterval(clock);
+      void this.commitDelete(); // leaving the calendar: the delete happens now
+    });
     effect(() => {
       this.vault.keysVersion(); // a household key arrived: events that were locked become readable
       const [date, view, weekLength] = [this.date(), this.view(), this.weekLength()];
@@ -319,6 +338,22 @@ export class Calendar {
   nowTop(): number {
     const now = this.now();
     return ((now.getHours() * 60 + now.getMinutes()) / 1440) * 100;
+  }
+
+  // Month view: whether a tile continues from the day before / into the next day. Cells have 4px
+  // padding, so such a tile reaches over it to the cell edge.
+  runOf(event: CalendarEvent, day: Date): { before: boolean; after: boolean; quiet: boolean; width: string | null } {
+    const start = startOfDay(day);
+    const before = event.start < start;
+    const after = event.end > addDays(start, 1);
+    const extra = (before ? 4 : 0) + (after ? 4 : 0);
+    return { before, after, quiet: before && day.getDay() !== 1, width: extra ? `calc(100% + ${extra}px)` : null };
+  }
+
+  // Year view: the month of today, which phones scroll to
+  isCurrentMonth(yearDate: Date, month: number): boolean {
+    const now = this.now();
+    return yearDate.getFullYear() === now.getFullYear() && month === now.getMonth();
   }
 
   isToday(date: Date): boolean {
@@ -550,17 +585,20 @@ export class Calendar {
     if (event && (await this.removeEvent(event, false))) this.detail.set(null);
   }
 
+  // A whole series from here on asks first; a single event goes at once with "Rückgängig"
   private async removeEvent(original: CalendarEvent, following: boolean): Promise<boolean> {
-    const question = following
-      ? `„${original.title}“ und alle folgenden Termine der Serie löschen?`
-      : original.seriesId !== null
-        ? `Nur diesen Termin der Serie „${original.title}“ löschen?`
-        : `Termin „${original.title}“ löschen?`;
-    if (this.saving() || !(await this.confirm.ask(question, 'Löschen'))) return false;
+    if (this.saving()) return false;
+    if (!following) {
+      if (this.pendingDelete()?.id === original.id || this.deleting().includes(original.id)) return true; // double tap
+      void this.commitDelete(); // an earlier delete still waiting goes through first
+      this.pendingDelete.set(original);
+      this.deleteTimer = setTimeout(() => void this.commitDelete(), UNDO_MS);
+      return true;
+    }
+    if (!(await this.confirm.ask(`„${original.title}“ und alle folgenden Termine der Serie löschen?`, 'Löschen'))) return false;
     this.saving.set(true);
     try {
-      if (following) await this.store.deleteSeriesFrom(original.seriesId!, original.start);
-      else await this.store.delete(original.id);
+      await this.store.deleteSeriesFrom(original.seriesId!, original.start);
       this.saving.set(false); // a form opened while the calendar reloads is ready to use
       void this.reload();
       return true;
@@ -569,6 +607,33 @@ export class Calendar {
       return false;
     } finally {
       this.saving.set(false);
+    }
+  }
+
+  undoDelete() {
+    clearTimeout(this.deleteTimer);
+    this.pendingDelete.set(null);
+  }
+
+  onVisibilityChange() {
+    if (document.visibilityState === 'hidden') void this.commitDelete();
+  }
+
+  // Deletes the waiting event on the server; on failure it shows up again with the error.
+  // It leaves the undo state at once, so neither "Rückgängig" nor a second call races the request.
+  async commitDelete() {
+    const event = this.pendingDelete();
+    clearTimeout(this.deleteTimer);
+    if (!event) return;
+    this.pendingDelete.set(null);
+    this.deleting.update((ids) => [...ids, event.id]);
+    try {
+      await this.store.delete(event.id);
+      this.events.update((events) => events.filter((e) => e.id !== event.id));
+    } catch (error) {
+      this.errorText.set(errorMessage(error));
+    } finally {
+      this.deleting.update((ids) => ids.filter((id) => id !== event.id));
     }
   }
 }

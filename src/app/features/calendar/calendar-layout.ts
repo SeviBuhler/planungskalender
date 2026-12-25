@@ -124,7 +124,8 @@ export function eventsOnDay(events: CalendarEvent[], day: Date): CalendarEvent[]
   const dayEnd = addDays(dayStart, 1);
   return events
     .filter((e) => overlapsDay(e, dayStart, dayEnd))
-    .sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start.getTime() - b.start.getTime());
+    // Fixed order on every day (longer first on equal starts), so tiles of one event over several days line up
+    .sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start.getTime() - b.start.getTime() || b.end.getTime() - a.end.getTime() || a.id.localeCompare(b.id));
 }
 
 // The days between `from` and `to` that have at least one event, as startOfDay times; for the

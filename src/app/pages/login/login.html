@@ -10,12 +10,16 @@
                 <p class="m-3 w-full max-w-xs text-center text-ink dark:text-sky-100 text-sm">oder mit E-Mail und Passwort</p>
             }
             <form class="contents" (ngSubmit)="handleLogin()">
-                <input class="m-3 p-4 w-full max-w-xs rounded-lg shadow-2xl text-center text-fg-soft bg-surface" name="email" type="email" autocomplete="username" [(ngModel)]="email" placeholder="E-Mail" />
-                <input class="m-3 p-4 w-full max-w-xs rounded-lg shadow-2xl text-center text-fg-soft bg-surface" name="password" type="password" autocomplete="current-password" [(ngModel)]="password" placeholder="Passwort" />
+                <!-- Labels stay visible above the fields, also once something is typed in -->
+                <label class="mx-3 mt-3 -mb-1 w-full max-w-xs text-sm font-semibold text-ink dark:text-sky-100" for="login-email">E-Mail</label>
+                <input id="login-email" class="m-3 p-4 w-full max-w-xs rounded-lg shadow-2xl text-fg-soft bg-surface" name="email" type="email" autocomplete="username" [(ngModel)]="email" />
+                <label class="mx-3 mt-3 -mb-1 w-full max-w-xs text-sm font-semibold text-ink dark:text-sky-100" for="login-password">Passwort</label>
+                <input id="login-password" class="m-3 p-4 w-full max-w-xs rounded-lg shadow-2xl text-fg-soft bg-surface" name="password" type="password" autocomplete="current-password" [(ngModel)]="password" />
                 <button class="m-3 p-4 w-full max-w-xs rounded-lg shadow-2xl bg-indigo-600 dark:bg-indigo-700 hover:bg-fuchsia-500 text-white dark:text-sky-100 disabled:opacity-60" type="submit" [disabled]="busy()">Anmelden</button>
             </form>
             <button class="m-1 text-sm underline text-ink dark:text-sky-100 disabled:opacity-60" [disabled]="busy()" (click)="handleForgotPassword()">Passwort vergessen?</button>
-            <a class="m-3 p-4 w-full text-center max-w-xs rounded-lg shadow-2xl bg-indigo-600 dark:bg-indigo-700 hover:bg-fuchsia-500 text-white dark:text-sky-100" routerLink="/signup" [queryParams]="returnQuery">Noch kein Konto? Registrieren</a>
+            <!-- Second rank: outlined, so "Anmelden" is clearly the main button -->
+            <a class="m-3 p-3 w-full text-center max-w-xs rounded-lg ring-2 ring-inset ring-indigo-600 text-indigo-700 hover:bg-accent-softer dark:ring-indigo-400 dark:text-sky-100" routerLink="/signup" [queryParams]="returnQuery">Noch kein Konto? Registrieren</a>
         }
         @case ('code') {
             <p class="m-3 w-full max-w-xs text-center text-ink dark:text-sky-100">
