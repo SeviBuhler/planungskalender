@@ -172,8 +172,13 @@ export class Households {
     if (this.editingName() !== household.id) return; // Enter already saved, the blur that follows does nothing
     this.editingName.set(null);
     const next = () => (event ? (event.relatedTarget as Element | null) : this.byData('rename-button', household.id));
-    if (name !== null && name.trim() && name.trim() !== household.name) await this.run(() => this.store.update(household.id, { name: name.trim() }), event ? next() : next);
-    else this.refocus(next);
+    if (name !== null && name.trim() && name.trim() !== household.name) {
+      // Another save may still be running (the previous rename when the next pencil was tapped): wait for it
+      while (this.busy()) await new Promise((resolve) => setTimeout(resolve, 50));
+      await this.run(() => this.store.update(household.id, { name: name.trim() }), event ? next() : next);
+      return;
+    }
+    this.refocus(next);
   }
 
   // Escape closes the ⋯ menu and gives focus back to its button
@@ -240,6 +245,6 @@ export class Households {
 
   // Back to ⋯, or after leaving (the card is gone) to the first button of the page
   private refocusAfterLeave(household: Household) {
-    this.refocus(() => this.byData('menu-button', household.id) ?? this.host.nativeElement.querySelector('main button, button'));
+    this.refocus(() => this.byData('menu-button', household.id) ?? this.host.nativeElement.querySelector('button'));
   }
 }

@@ -18,18 +18,26 @@ interface Question {
 @Injectable({ providedIn: 'root' })
 export class ConfirmService {
   readonly question = signal<Question | null>(null);
+  // Where the focus was before the question: it goes back there with the answer, before the dialog
+  // fades out (otherwise it drops to the page when the clicked button is removed)
+  private opener: HTMLElement | null = null;
+
+  private open(question: Question) {
+    if (!this.question()) this.opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+    this.question.set(question);
+  }
 
   // Escape, a tap next to the dialog and the cancel button answer false
   ask(message: string, confirmLabel = 'OK', cancelLabel = 'Abbrechen'): Promise<boolean> {
     this.question()?.resolve(false);
-    return new Promise((resolve) => this.question.set({ message, confirmLabel, cancelLabel, choices: null, resolve }));
+    return new Promise((resolve) => this.open({ message, confirmLabel, cancelLabel, choices: null, resolve }));
   }
 
   // Asks with checkboxes: resolves with the ticked state of each, or null when cancelled
   async choose(message: string, choices: Choice[], confirmLabel = 'OK', cancelLabel = 'Abbrechen'): Promise<boolean[] | null> {
     this.question()?.resolve(false);
     const state = signal(choices.map((c) => ({ ...c })));
-    const ok = await new Promise<boolean>((resolve) => this.question.set({ message, confirmLabel, cancelLabel, choices: state, resolve }));
+    const ok = await new Promise<boolean>((resolve) => this.open({ message, confirmLabel, cancelLabel, choices: state, resolve }));
     return ok ? state().map((c) => c.checked) : null;
   }
 
@@ -46,6 +54,8 @@ export class ConfirmService {
   answer(value: boolean) {
     this.question()?.resolve(value);
     this.question.set(null);
+    if (this.opener?.isConnected) this.opener.focus();
+    this.opener = null;
   }
 }
 
