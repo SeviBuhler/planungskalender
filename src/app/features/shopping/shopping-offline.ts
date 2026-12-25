@@ -117,7 +117,8 @@ export class ShoppingOffline {
       await this.send(change);
       this.offline.set(false);
     } catch (error) {
-      if (!isNetworkError(error)) throw error;
+      // Opened without reception, the keys could not load yet: the change waits for them as well
+      if (!isNetworkError(error) && this.store.keysReady()) throw error;
       this.keep(change);
     }
   }
@@ -160,7 +161,8 @@ export class ShoppingOffline {
           await this.send(change);
           sent++;
         } catch (error) {
-          if (isNetworkError(error)) {
+          // Keys not unlocked yet ("Später"): the change is encrypted and sent once they are
+          if (isNetworkError(error) || !this.store.keysReady()) {
             this.offline.set(true);
             break;
           }

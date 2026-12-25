@@ -31,6 +31,7 @@ class FakeShoppingStore {
   private clock = 0;
 
   async userId() { return ME; }
+  keysReady() { return true; }
   async listLists() { this.reach(); return [...this.lists]; }
   async createList(name: string, householdId: string | null) {
     const list = { id: `l${this.nextId++}`, name, ownerId: ME, householdId };

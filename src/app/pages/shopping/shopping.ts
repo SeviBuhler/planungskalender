@@ -1,4 +1,4 @@
-import { Component, ElementRef, OnDestroy, computed, effect, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, OnDestroy, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -8,6 +8,7 @@ import { MIN_SEARCH_LENGTH, Product, ProductSearch } from '../../features/shoppi
 import { PriceState, StorePrices, StoreProduct, chainLabel, cheapest, formatPrice, formatUnitPrice, priceKey, unitPrice } from '../../features/shopping/store-prices';
 import { DealPick, StoreDeals } from './store-deals/store-deals';
 import { flyToCart } from '../../features/shopping/fly-to-cart';
+import { Vault } from '../../features/crypto/vault';
 import { Household, HouseholdStore } from '../../features/households/household-store';
 import { ConfirmService } from '../../components/confirm/confirm';
 import { Select, SelectOption } from '../../components/select/select';
@@ -165,6 +166,7 @@ export class Shopping implements OnDestroy {
   private loadToken = 0;
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
   private searchAbort: AbortController | undefined;
+  readonly vault = inject(Vault);
 
   constructor(
     private store: ShoppingStore,
@@ -176,6 +178,22 @@ export class Shopping implements OnDestroy {
     readonly offline: ShoppingOffline
   ) {
     this.init();
+    // Keys arrived (unlocked after "Später", or a household key was shared): show what could not be read
+    const startVersion = this.vault.keysVersion();
+    effect(() => {
+      if (this.vault.keysVersion() === startVersion) return;
+      untracked(() => {
+        if (this.state() === 'error') {
+          this.state.set('loading');
+          void this.init();
+        } else if (this.allLists().some((l) => l.locked) || this.items().some((i) => i.locked)) {
+          void this.reloadLists()
+            .then(() => this.list.set(this.lists().find((l) => l.id === this.list()?.id) ?? this.list()))
+            .catch(() => undefined);
+          if (this.list()) this.scheduleReload();
+        }
+      });
+    });
     // A change from the way that the server refused: say so and show the list as it is there
     effect(() => {
       const refused = this.offline.refused();
@@ -194,7 +212,7 @@ export class Shopping implements OnDestroy {
     effect(() => this.editInput()?.nativeElement.focus());
     // Prices for everything still to buy, once stores are chosen
     effect(() => {
-      if (this.storePrices.chains().length > 0) this.storePrices.request(this.openItems().map((i) => i.name));
+      if (this.storePrices.chains().length > 0) this.storePrices.request(this.openItems().filter((i) => !i.locked).map((i) => i.name));
     });
   }
 
@@ -212,6 +230,14 @@ export class Shopping implements OnDestroy {
   listLabel(list: ShoppingList): string {
     const household = this.householdOf(list);
     return `${list.name} · ${household ? household.name : 'Privat'}`;
+  }
+
+  async unlockVault() {
+    try {
+      await this.vault.ready(true);
+    } catch {
+      // "Später" again: the hint stays
+    }
   }
 
   private async init() {
@@ -333,7 +359,7 @@ export class Shopping implements OnDestroy {
   openSettings() {
     const list = this.list();
     if (!list) return;
-    this.listName = list.name;
+    this.listName = list.locked ? '' : list.name;
     this.householdChoice = list.householdId ?? 'private';
     this.errorText.set('');
     this.panel.set('settings');
@@ -626,6 +652,7 @@ export class Shopping implements OnDestroy {
   }
 
   startEdit(item: ShoppingItem) {
+    if (item.locked) return;
     this.editingId.set(item.id);
     this.editName = item.name;
     this.editQuantity = item.quantity ?? '';
@@ -659,7 +686,8 @@ export class Shopping implements OnDestroy {
 
   // The × on an item: gone at once, with "Rückgängig" for a few seconds
   async removeItem(item: ShoppingItem) {
-    if (await this.deleteItem(item)) {
+    // Without its key the item cannot be saved again, so there is no "Rückgängig"
+    if ((await this.deleteItem(item)) && !item.locked) {
       this.lastDeal.set(null);
       this.removedItem.set(item);
       clearTimeout(this.undoTimer);

@@ -51,6 +51,9 @@
         <section class="max-w-md mx-auto mt-8 rounded-lg bg-alert text-alert-ink shadow p-6">
             <h2 class="font-semibold text-lg mb-2">Die Einkaufslisten konnten nicht geladen werden</h2>
             <p class="text-sm">{{ errorText() }}</p>
+            @if (vault.dismissed()) {
+                <button class="mt-4 btn-primary" (click)="unlockVault()">Jetzt entsperren</button>
+            }
         </section>
     }
     @case ('loading') {
@@ -210,10 +213,10 @@
             } @else {
                 <!-- Quantity and name on top ("2× Duschgel"), best price, promotion and store underneath -->
                 <div class="flex-1 min-w-0 flex flex-col py-1">
-                    <button class="flex items-baseline gap-2 text-left" (click)="startEdit(item)" [attr.aria-label]="item.name + ' bearbeiten'">
+                    <button class="flex items-baseline gap-2 text-left" [disabled]="item.locked" (click)="startEdit(item)" [attr.aria-label]="item.locked ? 'Artikel lässt sich mit deinem Konto nicht lesen' : item.name + ' bearbeiten'">
                         <span class="break-words min-w-0" [class.line-through]="item.checked" [class.text-faint]="item.checked">@if (quantityLabel(item.quantity); as quantity) {<span class="font-semibold mr-1">{{ quantity }}</span>}{{ item.name }}</span>
                     </button>
-                    @if (!item.checked && storePrices.chains().length > 0) {
+                    @if (!item.checked && !item.locked && storePrices.chains().length > 0) {
                         @if (bestPrice(item); as best) {
                             <button class="self-start flex flex-wrap items-center gap-x-1.5 mt-0.5 rounded text-xs text-muted hover:text-fuchsia-700" [attr.aria-expanded]="priceOpenId() === item.id"
                                     (click)="togglePrices(item)" [attr.aria-label]="'Preise für ' + item.name">

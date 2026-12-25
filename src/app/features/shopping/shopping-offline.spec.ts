@@ -35,6 +35,7 @@ describe('shopping offline', () => {
     let reachable = false;
     const fail = new Map<string, unknown>([['gone', { message: 'not found', code: 'PGRST116' }], ['twice', { message: 'duplicate key', code: '23505' }]]);
     const store = {
+      keysReady: () => true,
       async updateItem(id: string) {
         if (!reachable) throw NO_RECEPTION;
         calls.push(`update ${id}`);
@@ -76,7 +77,7 @@ describe('shopping offline', () => {
   });
 
   it('passes other errors on instead of keeping the change', async () => {
-    const store = { async updateItem() { throw { message: 'permission denied', code: '42501' }; } } as unknown as ShoppingStore;
+    const store = { keysReady: () => true, async updateItem() { throw { message: 'permission denied', code: '42501' }; } } as unknown as ShoppingStore;
     const offline = new ShoppingOffline(store);
     offline.start('me');
     await expect(offline.run({ kind: 'update', id: 'a', changes: { checked: true } })).rejects.toMatchObject({ code: '42501' });
