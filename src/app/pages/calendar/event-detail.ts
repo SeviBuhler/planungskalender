@@ -18,6 +18,8 @@ export function whenLabel(event: CalendarEvent): string {
   const from = event.start.toLocaleTimeString('de-CH', TIME);
   const to = event.end.toLocaleTimeString('de-CH', TIME);
   if (isSameDay(event.start, event.end)) return `${start} · ${from}–${to}`;
+  // Ends at midnight: still the same evening
+  if (isSameDay(event.start, new Date(event.end.getTime() - 1)) && event.end.getHours() === 0 && event.end.getMinutes() === 0) return `${start} · ${from}–24:00`;
   return `${start}, ${from} bis ${event.end.toLocaleDateString('de-CH', DAY)}, ${to}`;
 }
 

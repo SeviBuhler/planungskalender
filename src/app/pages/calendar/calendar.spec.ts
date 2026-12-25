@@ -683,7 +683,7 @@ describe('Calendar', () => {
     expect(store.events).toEqual([]);
     expect(component.detail()).toBeNull();
 
-    component.editEvent({ ...store.events[0], id: 'y', title: 'Kino', start: new Date(2026, 9, 29, 20), end: new Date(2026, 9, 29, 22), allDay: false, ownerId: 'me', householdId: null, category: null, seriesId: null, recurrence: null, recurrenceUntil: null, reminderMinutes: null, birthYear: null, description: null });
+    component.editEvent({ id: 'y', title: 'Kino', start: new Date(2026, 9, 29, 20), end: new Date(2026, 9, 29, 22), allDay: false, ownerId: 'me', householdId: null, category: null, seriesId: null, recurrence: null, recurrenceUntil: null, reminderMinutes: null, birthYear: null, description: null });
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(component.detail()).toBeNull();
   });
@@ -694,6 +694,9 @@ describe('Calendar', () => {
     expect(startHour([[at(50)], [at(25)]], null)).toBe(6);
     expect(startHour([[], []], null)).toBe(7);
     expect(startHour([[]], new Date(2026, 9, 26, 0, 10))).toBe(0);
+    // Carried over from the evening before: the day still opens at its own first event
+    const night = { event: { ...store.events[0], start: new Date(2026, 9, 27, 23), end: new Date(2026, 9, 28, 1) }, top: 0, height: 4, left: 0, width: 100 };
+    expect(startHour([[night, at(37.5)]], null)).toBe(9);
   });
 
   it('describes when an event takes place', () => {
@@ -702,5 +705,7 @@ describe('Calendar', () => {
     expect(whenLabel({ ...base, allDay: true, start: new Date(2026, 11, 27), end: new Date(2026, 11, 31) }))
       .toBe('Sonntag, 27. Dezember 2026 bis Mittwoch, 30. Dezember 2026');
     expect(whenLabel({ ...base, allDay: true, start: new Date(2026, 11, 27), end: new Date(2026, 11, 28) })).toBe('Sonntag, 27. Dezember 2026 · ganztägig');
+    expect(whenLabel({ ...base, start: new Date(2026, 11, 27, 22), end: new Date(2026, 11, 28) })).toBe('Sonntag, 27. Dezember 2026 · 22:00–24:00');
+    expect(whenLabel({ ...base, start: new Date(2026, 11, 27, 23), end: new Date(2026, 11, 28, 1) })).toBe('Sonntag, 27. Dezember 2026, 23:00 bis Montag, 28. Dezember 2026, 01:00');
   });
 });

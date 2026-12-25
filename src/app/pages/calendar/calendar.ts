@@ -61,7 +61,8 @@ const MORNING = 7;
 // Hour a time grid opens at: today shortly before now, other days at the first event, else the morning
 export function startHour(positioned: PositionedEvent[][], now: Date | null): number {
   if (now) return Math.max(0, now.getHours() - 1);
-  const tops = positioned.flat().map((p) => p.top);
+  // Events carried over from the evening before sit at the top of the day and say nothing about it
+  const tops = positioned.flat().filter((p) => p.top > 0 || (p.event.start.getHours() === 0 && p.event.start.getMinutes() === 0)).map((p) => p.top);
   if (!tops.length) return MORNING;
   return Math.min(23, Math.floor((Math.min(...tops) / 100) * 24));
 }

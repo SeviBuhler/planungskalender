@@ -1,6 +1,9 @@
 import { Directive, ElementRef, afterNextRender, effect, inject, input } from '@angular/core';
 
 const HOUR_PX = 48; // h-12 per hour in the time grids
+// Late changes of the hour (events arriving) still move the grid; after that it stays put,
+// so it does not jump by itself at the next full hour
+const FOLLOW_MS = 5000;
 
 // Starts a time grid scrolled to the given hour instead of midnight. The hour can change once
 // the events have loaded; after the user scrolled the grid themselves it stays where they left it.
@@ -17,6 +20,7 @@ export class ScrollToHour {
   readonly appScrollToHour = input(7);
   touched = false;
   private rendered = false;
+  private renderedAt = 0;
 
   constructor() {
     const element = inject(ElementRef<HTMLElement>).nativeElement;
@@ -26,11 +30,12 @@ export class ScrollToHour {
     };
     afterNextRender(() => {
       this.rendered = true;
+      this.renderedAt = Date.now();
       scroll();
     });
     effect(() => {
       this.appScrollToHour();
-      if (this.rendered) scroll();
+      if (this.rendered && Date.now() - this.renderedAt < FOLLOW_MS) scroll();
     });
   }
 }
