@@ -32,14 +32,14 @@ import { RecoveryCode } from '../recovery-code/recovery-code';
           } @else if (vault.state() === 'setup') {
             <h2 id="vault-title" class="font-semibold text-xl">Daten verschlüsseln</h2>
             <p class="text-sm">
-              ForTwo verschlüsselt deine Termine und Finanzpläne jetzt auf deinem Gerät, bevor sie gespeichert werden. In der Datenbank liegt
+              ForTwo verschlüsselt deine Termine, Finanzpläne und Einkaufslisten jetzt auf deinem Gerät, bevor sie gespeichert werden. In der Datenbank liegt
               nur noch unlesbarer Text, niemand sonst kann ihn lesen, auch der Betreiber nicht. Mitglieder deiner Haushalte
               sehen gemeinsame Einträge wie bisher.
             </p>
             <p class="text-sm">Dafür bekommst du einmalig einen Wiederherstellungscode.</p>
             <div class="flex flex-wrap justify-end gap-2">
               <button class="btn-ghost" (click)="vault.cancel()">Später</button>
-              <button class="px-4 py-2 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white" (click)="start('setup')">Einrichten</button>
+              <button class="btn-primary" (click)="start('setup')">Einrichten</button>
             </div>
           } @else {
             <h2 id="vault-title" class="font-semibold text-xl">Gerät entsperren</h2>
