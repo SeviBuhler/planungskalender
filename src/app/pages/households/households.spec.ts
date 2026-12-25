@@ -497,4 +497,23 @@ describe('Households', () => {
     expect(component.addOpen()).toBe(false);
     expect(component.errorText()).toBe('');
   });
+
+  it('does not bring back the error of an earlier rename after a later one worked', async () => {
+    const household = await twoPeople();
+    const update = vi.spyOn(store, 'update').mockRejectedValueOnce(new Error('offline'));
+    component.editingName.set(household.id);
+    await component.finishRename(household, 'Neu');
+    expect(component.errorText()).toContain('offline');
+    component.errorText.set(''); // e.g. "Einladen" worked meanwhile
+    update.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+    component.editingName.set(household.id);
+    const rename = component.finishRename(component.households()[0], 'Neu2');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await component.renewCode(component.households()[0]);
+    await rename;
+    expect(component.errorText()).toBe('');
+  });
 });

@@ -54,6 +54,7 @@ export class Households {
     let waited = false;
     if (this.renameSaving && this.waiting) return false; // a second tap while the first one waits
     while (this.renameSaving) {
+      if (!waited) this.renameError = ''; // only renames that fail while this change waits count
       waited = this.waiting = true;
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
