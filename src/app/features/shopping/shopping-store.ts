@@ -105,8 +105,9 @@ type ItemTexts = Pick<ItemRow, 'name' | 'quantity' | 'product_code' | 'image_url
   providedIn: 'root'
 })
 export class ShoppingStore {
-  // Which key a list's content belongs to, and which list an item is on, as last seen
-  private listScopes = new Map<string, string>();
+  // Which household a list belongs to (null: private), and which list an item is on, as last seen.
+  // The key itself is asked from the vault each time: a household's key changes when someone leaves.
+  private listHouseholds = new Map<string, string | null>();
   private itemLists = new Map<string, string>();
   private migration: { key: string; done: Promise<void> } | null = null;
 
@@ -133,7 +134,7 @@ export class ShoppingStore {
     await this.vault.ready(true);
     const { data, error } = await this.supabase.client
       .from('shopping_lists')
-      .insert({ name: await this.vault.encrypt('shopping', this.scope(householdId), name), household_id: householdId })
+      .insert({ name: await this.vault.encrypt('shopping', await this.scope(householdId), name), household_id: householdId })
       .select(LIST_COLUMNS)
       .single();
     if (error) throw error;
@@ -149,7 +150,7 @@ export class ShoppingStore {
     if (readError) throw readError;
     const before = current as ListRow;
     const householdId = changes.householdId !== undefined ? changes.householdId : before.household_id;
-    const scope = this.scope(householdId);
+    const scope = await this.scope(householdId);
     const name = changes.name ?? (await this.vault.decrypt('shopping', before.name));
     if (name === null) throw new Error('Der Name dieser Liste lässt sich mit deinem Konto nicht lesen. Gib einen neuen Namen ein.');
     const row: Partial<ListRow> = { name: await this.vault.encrypt('shopping', scope, name) };
@@ -159,7 +160,7 @@ export class ShoppingStore {
     }
     const { error } = await this.supabase.client.from('shopping_lists').update(row).eq('id', id);
     if (error) throw error;
-    this.listScopes.set(id, scope);
+    this.listHouseholds.set(id, householdId);
   }
 
   async deleteList(id: string): Promise<void> {
@@ -283,13 +284,14 @@ export class ShoppingStore {
 
   // ---- Encryption ----
 
-  // The key a list's content belongs to: its household, or the personal key of the owner
-  private scope(householdId: string | null): string {
-    return householdId ?? this.vault.personalScope();
+  // The key a list's content belongs to: the current key of its household, or the personal key
+  // of the owner. Saving checks with the server; the background upgrade uses what is known here.
+  private scope(householdId: string | null): Promise<string> {
+    return this.vault.scopeFor(householdId);
   }
 
   private async readList(row: ListRow): Promise<ShoppingList> {
-    this.listScopes.set(row.id, this.scope(row.household_id));
+    this.listHouseholds.set(row.id, row.household_id);
     return toList(row, await this.vault.decrypt('shopping', row.name));
   }
 
@@ -330,13 +332,12 @@ export class ShoppingStore {
   }
 
   private async listScope(listId: string): Promise<string> {
-    const known = this.listScopes.get(listId);
-    if (known) return known;
-    const { data, error } = await this.supabase.client.from('shopping_lists').select('household_id').eq('id', listId).single();
-    if (error) throw error;
-    const scope = this.scope((data as { household_id: string | null }).household_id);
-    this.listScopes.set(listId, scope);
-    return scope;
+    if (!this.listHouseholds.has(listId)) {
+      const { data, error } = await this.supabase.client.from('shopping_lists').select('household_id').eq('id', listId).single();
+      if (error) throw error;
+      this.listHouseholds.set(listId, (data as { household_id: string | null }).household_id);
+    }
+    return this.scope(this.listHouseholds.get(listId)!);
   }
 
   private async itemScope(itemId: string): Promise<string> {
@@ -428,8 +429,8 @@ export class ShoppingStore {
     for (const list of data as ListRow[]) {
       // Private lists of others are never visible; the check keeps it that way should RLS change
       if (list.household_id === null && list.owner_id !== userId) continue;
-      const scope = this.scope(list.household_id);
-      if (!this.vault.hasScope(scope)) continue;
+      const scope = this.vault.knownScope(list.household_id);
+      if (!scope) continue;
       targets.set(list.id, scope);
       if (list.owner_id !== userId || list.name.startsWith(`e1:${scope}:`)) continue;
       const name = await this.vault.decrypt('shopping', list.name);
