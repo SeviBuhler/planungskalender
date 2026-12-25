@@ -23,7 +23,8 @@ export class KeyboardViewport {
     };
     viewport.addEventListener('resize', update);
     viewport.addEventListener('scroll', update);
-    const onFocus = () => setTimeout(() => this.revealFocused(), 300); // after the keyboard animation
+    // After the keyboard animation, and only while it is open (not on desktop or for a tapped checkbox)
+    const onFocus = () => setTimeout(() => wasCovered && this.revealFocused(), 300);
     document.addEventListener('focusin', onFocus);
     inject(DestroyRef, { optional: true })?.onDestroy(() => {
       viewport.removeEventListener('resize', update);

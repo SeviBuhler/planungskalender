@@ -29,6 +29,7 @@ export class SwipeDelete {
   private swiping = false;
   private justSwiped = false;
   private under: HTMLElement | null = null;
+  private clipped: HTMLElement | null = null; // kept: after a delete the row is no longer in the list
 
   constructor() {
     // Capture phase: the click reaches the row before the buttons inside it
@@ -67,7 +68,8 @@ export class SwipeDelete {
   // The red field sits right of the row and moves with it, so it fills exactly the space it leaves
   private showUnder() {
     if (getComputedStyle(this.el).position === 'static') this.el.style.position = 'relative';
-    if (this.el.parentElement) this.el.parentElement.style.overflowX = 'clip';
+    this.clipped = this.el.parentElement;
+    if (this.clipped) this.clipped.style.overflowX = 'clip';
     const under = document.createElement('span');
     under.className = 'swipe-delete-under';
     under.setAttribute('aria-hidden', 'true');
@@ -93,11 +95,12 @@ export class SwipeDelete {
     this.el.style.transform = '';
     const under = this.under;
     this.under = null;
+    const list = this.clipped;
     if (under) {
       setTimeout(() => {
         under.remove();
         // The list clips only while a red field is there (it would also clip focus rings)
-        if (this.el.parentElement && !this.el.parentElement.querySelector('.swipe-delete-under')) this.el.parentElement.style.overflowX = '';
+        if (list && !list.querySelector('.swipe-delete-under')) list.style.overflowX = '';
       }, 150); // after sliding back
     }
   }

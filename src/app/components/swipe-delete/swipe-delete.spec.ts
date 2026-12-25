@@ -64,4 +64,21 @@ describe('SwipeDelete', () => {
     pointer(row, 'pointerup', 80);
     expect(fixture.componentInstance.deleted()).toBe(1);
   });
+
+  it('lets the list clip only while the red field is there, also when the row is removed on delete', async () => {
+    vi.useFakeTimers();
+    const fixture = TestBed.createComponent(Host);
+    fixture.detectChanges();
+    const list = fixture.nativeElement as HTMLElement;
+    const row = list.querySelector('div') as HTMLElement;
+    Object.defineProperty(row, 'offsetWidth', { value: 300 });
+    pointer(row, 'pointerdown', 200);
+    pointer(row, 'pointermove', 80);
+    expect(list.style.overflowX).toBe('clip');
+    pointer(row, 'pointerup', 80);
+    row.remove(); // the list drops the deleted row at once
+    vi.advanceTimersByTime(200);
+    expect(list.style.overflowX).toBe('');
+    vi.useRealTimers();
+  });
 });
