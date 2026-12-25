@@ -2,7 +2,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
 
-import { Calendar } from './calendar';
+import { Calendar, startHour } from './calendar';
+import { whenLabel } from './event-detail';
 import { CalendarEvent, eventsOnDay } from '../../features/calendar/calendar-layout';
 import { CalendarStore, EventInput, EventRemoval } from '../../features/calendar/calendar-store';
 import { Household, HouseholdStore } from '../../features/households/household-store';
@@ -249,6 +250,8 @@ describe('Calendar', () => {
     expect(component.isInfo(store.events[0])).toBe(false); // private
 
     component.editEvent(shared);
+
+    component.editDetail();
     const f = component.form()!;
     expect(canEditParticipants(f, component.userId())).toBe(false);
     component.toggleParticipant(f, 'me');
@@ -267,11 +270,13 @@ describe('Calendar', () => {
     const el: HTMLElement = fixture.nativeElement;
     const reminderSelect = () => el.querySelector('[role=dialog] [aria-label=Erinnerung]');
     component.editEvent(shared(['u2']));
+    component.editDetail();
     fixture.detectChanges();
     expect(reminderSelect()).toBeNull();
     expect(el.textContent).toContain('Du nimmst nicht teil, darum bekommst du keine Erinnerung.');
     component.closeForm();
     component.editEvent(shared(['u2', 'me']));
+    component.editDetail();
     fixture.detectChanges();
     expect(reminderSelect()).not.toBeNull();
     expect(el.textContent).toContain('Gilt nur für dich, die anderen behalten ihre eigene.');
@@ -287,6 +292,8 @@ describe('Calendar', () => {
     expect(created.end).toEqual(new Date(2026, 10, 7));
 
     component.editEvent(created);
+
+    component.editDetail();
     expect(component.form()?.endDate).toBe('2026-11-06');
   });
 
@@ -373,6 +380,7 @@ describe('Calendar', () => {
   it('changes a single occurrence and keeps it in the series', async () => {
     const series = await createSeries();
     component.editEvent(series()[1]);
+    component.editDetail();
     expect(showsRecurrence(component.form()!)).toBe(false);
     component.patchForm({ title: 'Yoga (Halle 2)', startTime: '19:00', endTime: '20:00' });
     await component.saveEvent();
@@ -384,6 +392,7 @@ describe('Calendar', () => {
   it('changes this and all following occurrences', async () => {
     const series = await createSeries();
     component.editEvent(series()[2]);
+    component.editDetail();
     component.patchForm({ scope: 'following', title: 'Pilates', recurrence: 'biweekly' });
     await component.saveEvent();
 
@@ -394,6 +403,7 @@ describe('Calendar', () => {
     const series = await createSeries();
     vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
     component.editEvent(series()[3]);
+    component.editDetail();
     component.patchForm({ scope: 'following' });
     await component.deleteEvent();
     expect(series().map((e) => e.start.getDate())).toEqual([2, 9, 16]);
@@ -402,6 +412,7 @@ describe('Calendar', () => {
   it('keeps the old series when saving the changed one fails', async () => {
     const series = await createSeries();
     component.editEvent(series()[2]);
+    component.editDetail();
     component.patchForm({ scope: 'following', title: 'Pilates' });
     store.failReplace = true;
     await component.saveEvent();
@@ -483,6 +494,8 @@ describe('Calendar', () => {
     expect(component.form()).toBeNull();
 
     component.editEvent(store.events[0]);
+
+    component.editDetail();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     await fixture.whenStable();
     expect(component.form()).toBeNull();
@@ -624,6 +637,7 @@ describe('Calendar', () => {
     await component.saveEvent();
     const series = () => store.events.filter((e) => e.seriesId).sort((a, b) => a.start.getTime() - b.start.getTime());
     component.editEvent(series()[1]);
+    component.editDetail();
     fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
     const hint = () => el.querySelector('[role=dialog] [role=status]')?.textContent ?? '';
@@ -641,7 +655,52 @@ describe('Calendar', () => {
   it('shows no end hint for a series that runs on for long', async () => {
     const series = await createSeries(); // ends 35 days after today
     component.editEvent(series()[0]);
+    component.editDetail();
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).querySelector('[role=dialog] [role=status]')).toBeNull();
+  });
+
+  it('shows a tapped event read-only first and opens the form from there', async () => {
+    await fixture.whenStable();
+    const event = store.events[0];
+    component.editEvent(event);
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(component.form()).toBeNull();
+    expect(el.querySelector('app-event-detail')?.textContent).toContain('Mittwoch, 28. Oktober 2026 · 09:00–10:00');
+
+    const edit = [...el.querySelectorAll('app-event-detail button')].find((b) => b.textContent?.trim() === 'Bearbeiten') as HTMLButtonElement;
+    edit.click();
+    expect(component.detail()).toBeNull();
+    expect(component.form()?.title).toBe('Zahnarzt');
+  });
+
+  it('deletes from the detail view after asking and closes it with Escape', async () => {
+    const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+    component.editEvent(store.events[0]);
+    await component.deleteDetail();
+    expect(ask).toHaveBeenCalledWith('Termin „Zahnarzt“ löschen?', 'Löschen');
+    expect(store.events).toEqual([]);
+    expect(component.detail()).toBeNull();
+
+    component.editEvent({ ...store.events[0], id: 'y', title: 'Kino', start: new Date(2026, 9, 29, 20), end: new Date(2026, 9, 29, 22), allDay: false, ownerId: 'me', householdId: null, category: null, seriesId: null, recurrence: null, recurrenceUntil: null, reminderMinutes: null, birthYear: null, description: null });
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(component.detail()).toBeNull();
+  });
+
+  it('starts the time grid before now today, at the first event on other days, else in the morning', () => {
+    const at = (top: number) => ({ event: store.events[0], top, height: 4, left: 0, width: 100 });
+    expect(startHour([[at(50)]], new Date(2026, 9, 26, 14, 30))).toBe(13);
+    expect(startHour([[at(50)], [at(25)]], null)).toBe(6);
+    expect(startHour([[], []], null)).toBe(7);
+    expect(startHour([[]], new Date(2026, 9, 26, 0, 10))).toBe(0);
+  });
+
+  it('describes when an event takes place', () => {
+    const base = store.events[0];
+    expect(whenLabel(base)).toBe('Mittwoch, 28. Oktober 2026 · 09:00–10:00');
+    expect(whenLabel({ ...base, allDay: true, start: new Date(2026, 11, 27), end: new Date(2026, 11, 31) }))
+      .toBe('Sonntag, 27. Dezember 2026 bis Mittwoch, 30. Dezember 2026');
+    expect(whenLabel({ ...base, allDay: true, start: new Date(2026, 11, 27), end: new Date(2026, 11, 28) })).toBe('Sonntag, 27. Dezember 2026 · ganztägig');
   });
 });

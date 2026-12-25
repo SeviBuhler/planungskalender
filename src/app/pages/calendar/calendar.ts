@@ -13,6 +13,7 @@ import {
   isSameDay,
   isoWeek,
   layoutDay,
+  PositionedEvent,
   shiftDate,
   startOfDay,
   startOfWeek,
@@ -39,6 +40,7 @@ import { SubscribeDialog } from './subscribe-dialog';
 import { ReminderDialog } from './reminder-dialog';
 import { ImportDialog } from './import-dialog';
 import { EventFormDialog } from './event-form-dialog';
+import { EventDetail } from './event-detail';
 import { EventLabel } from './event-label';
 import { SwipeTrack } from './swipe-track';
 import { GLASS, PHONE_MENU_ITEM, PageHeader } from '../../components/page-header/page-header';
@@ -54,6 +56,15 @@ const COMPACT_DAYS = 3;
 // Last chosen view, kept across module changes and app restarts
 const VIEW_KEY = 'fortwo.calendarView';
 const MAX_TILES = 3;
+const MORNING = 7;
+
+// Hour a time grid opens at: today shortly before now, other days at the first event, else the morning
+export function startHour(positioned: PositionedEvent[][], now: Date | null): number {
+  if (now) return Math.max(0, now.getHours() - 1);
+  const tops = positioned.flat().map((p) => p.top);
+  if (!tops.length) return MORNING;
+  return Math.min(23, Math.floor((Math.min(...tops) / 100) * 24));
+}
 
 function savedView(): CalendarView {
   const view = readSetting(VIEW_KEY) as CalendarView | null;
@@ -84,10 +95,10 @@ function rangeTitle(first: Date, last: Date): string {
 
 @Component({
   selector: 'app-calendar',
-  imports: [PageHeader, ViewPicker, SubscribeDialog, ReminderDialog, ImportDialog, EventFormDialog, EventLabel, ScrollToHour],
+  imports: [PageHeader, ViewPicker, SubscribeDialog, ReminderDialog, ImportDialog, EventFormDialog, EventDetail, EventLabel, ScrollToHour],
   templateUrl: './calendar.html',
   styleUrl: './calendar.css',
-  host: { '(document:keydown.escape)': '!$event.defaultPrevented && dismissForm()' },
+  host: { '(document:keydown.escape)': '!$event.defaultPrevented && dismiss()' },
 })
 export class Calendar {
   readonly weekdays = WEEKDAYS;
@@ -124,7 +135,12 @@ export class Calendar {
   readonly trackTransform = this.swipe.transform;
   readonly fadeClass = signal('');
 
+  // Current time for the red line in the week and day view, updated every minute
+  readonly now = signal(new Date());
+
   readonly form = signal<EventForm | null>(null);
+  // Event shown read-only after a tap; "Bearbeiten" opens the form
+  readonly detail = signal<CalendarEvent | null>(null);
   private openedForm: EventForm | null = null; // as it was when the dialog opened
   // While saving or deleting: the buttons are locked so a double tap does not save twice
   readonly saving = signal(false);
@@ -208,6 +224,7 @@ export class Calendar {
           allDay: eventsOnDay(events, day.date).filter((e) => e.allDay),
           positioned: layoutDay(events, day.date),
         })) : [],
+        date,
         allDay: view === 'day' ? eventsOnDay(events, date).filter((e) => e.allDay) : [],
         positioned: view === 'day' ? layoutDay(events, date) : [],
       };
@@ -244,6 +261,8 @@ export class Calendar {
       query.addEventListener('change', update);
       inject(DestroyRef).onDestroy(() => query.removeEventListener('change', update));
     }
+    const clock = setInterval(() => this.now.set(new Date()), 60_000);
+    inject(DestroyRef).onDestroy(() => clearInterval(clock));
     effect(() => {
       this.vault.keysVersion(); // a household key arrived: events that were locked become readable
       const [date, view, weekLength] = [this.date(), this.view(), this.weekLength()];
@@ -293,6 +312,25 @@ export class Calendar {
   closeImport(imported: boolean) {
     this.importOpen.set(false);
     if (imported) this.reload();
+  }
+
+  // Position of the current time in a day column, in percent
+  nowTop(): number {
+    const now = this.now();
+    return ((now.getHours() * 60 + now.getMinutes()) / 1440) * 100;
+  }
+
+  isToday(date: Date): boolean {
+    return isSameDay(date, this.now());
+  }
+
+  weekStartHour(days: { date: Date; positioned: PositionedEvent[] }[]): number {
+    const today = days.some((d) => this.isToday(d.date));
+    return startHour(days.map((d) => d.positioned), today ? this.now() : null);
+  }
+
+  dayStartHour(date: Date, positioned: PositionedEvent[]): number {
+    return startHour([positioned], this.isToday(date) ? this.now() : null);
   }
 
   // Shared event the user does not take part in: shown dimmed with the badge "Info"
@@ -404,7 +442,33 @@ export class Calendar {
       this.errorText.set('Dieser Termin ist verschlüsselt und für dich noch nicht freigegeben. Er wird lesbar, sobald ein anderes Mitglied des Haushalts ForTwo öffnet.');
       return;
     }
+    this.errorText.set('');
+    this.detail.set(event);
+  }
+
+  // From the detail view to the form
+  editDetail() {
+    const event = this.detail();
+    if (!event) return;
+    this.detail.set(null);
     this.openForm(editEventForm(event));
+  }
+
+  closeDetail() {
+    if (this.saving() || this.confirm.question()) return;
+    this.detail.set(null);
+    this.errorText.set('');
+  }
+
+  // Members of the household of the shown event, for the participant names
+  detailMembers(event: CalendarEvent): HouseholdMember[] {
+    return event.householdId ? this.members().get(event.householdId) ?? [] : [];
+  }
+
+  // Escape: closes the detail view or the form
+  dismiss() {
+    if (this.detail()) this.closeDetail();
+    else void this.dismissForm();
   }
 
   private openForm(form: EventForm) {
@@ -476,18 +540,32 @@ export class Calendar {
     const f = this.form();
     const original = f?.original;
     if (!f || !original) return;
-    const following = original.seriesId !== null && f.scope === 'following';
-    const question = following ? `„${original.title}“ und alle folgenden Termine der Serie löschen?` : `Termin „${original.title}“ löschen?`;
-    if (this.saving() || !(await this.confirm.ask(question, 'Löschen'))) return;
+    if (await this.removeEvent(original, original.seriesId !== null && f.scope === 'following')) this.closeForm();
+  }
+
+  // "Löschen" in the detail view: only this event, a whole series is deleted from the form
+  async deleteDetail() {
+    const event = this.detail();
+    if (event && (await this.removeEvent(event, false))) this.detail.set(null);
+  }
+
+  private async removeEvent(original: CalendarEvent, following: boolean): Promise<boolean> {
+    const question = following
+      ? `„${original.title}“ und alle folgenden Termine der Serie löschen?`
+      : original.seriesId !== null
+        ? `Nur diesen Termin der Serie „${original.title}“ löschen?`
+        : `Termin „${original.title}“ löschen?`;
+    if (this.saving() || !(await this.confirm.ask(question, 'Löschen'))) return false;
     this.saving.set(true);
     try {
       if (following) await this.store.deleteSeriesFrom(original.seriesId!, original.start);
       else await this.store.delete(original.id);
-      this.closeForm();
       this.saving.set(false); // a form opened while the calendar reloads is ready to use
-      await this.reload();
+      void this.reload();
+      return true;
     } catch (error) {
       this.errorText.set(errorMessage(error));
+      return false;
     } finally {
       this.saving.set(false);
     }
