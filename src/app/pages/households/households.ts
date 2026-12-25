@@ -174,15 +174,21 @@ export class Households {
     this.editingName.set(null);
     if (!event) this.refocus(() => this.byData('rename-button', household.id));
     const trimmed = name?.trim();
-    if (!trimmed) return this.renames;
+    if (!trimmed || trimmed === household.name) return this.renames;
+    // Shown at once: reopening the field during the save starts from the new name
+    this.households.update((list) => list.map((h) => (h.id === household.id ? { ...h, name: trimmed } : h)));
     const focusAfter = event ? (event.relatedTarget as Element | null) : () => this.byData('rename-button', household.id);
     this.renames = this.renames.then(async () => {
       while (this.busy()) await new Promise((resolve) => setTimeout(resolve, 50)); // another change is running
-      if (trimmed !== this.households().find((h) => h.id === household.id)?.name) await this.run(() => this.store.update(household.id, { name: trimmed }), focusAfter);
+      await this.run(() => this.store.update(household.id, { name: trimmed }).catch(async (error) => {
+        await this.reload(); // the saved name again instead of the one shown in advance
+        throw error;
+      }), focusAfter);
     });
     return this.renames;
   }
   private renames: Promise<void> = Promise.resolve();
+  private leftIndex = 0;
 
   // Escape closes the ⋯ menu and gives focus back to its button
   closeMenu() {
@@ -225,6 +231,7 @@ export class Households {
   }
 
   async leave(household: Household) {
+    this.leftIndex = this.households().findIndex((h) => h.id === household.id);
     if (household.memberCount === 1) {
       const ok = await this.confirm.ask(
         `Haushalt „${household.name}“ verlassen? Du bist das letzte Mitglied, der Haushalt wird gelöscht. Deine geteilten Finanzpläne, Termine und Einkaufslisten darin werden wieder privat.`,
@@ -251,6 +258,9 @@ export class Households {
     // The pencil and ⋯ stay enabled while saving (a tap on them must not get lost), so they can take focus
     const visible = (e: Element) => e.getClientRects().length > 0;
     const first = (selector: string) => [...this.host.nativeElement.querySelectorAll(selector)].find(visible);
-    this.refocus(() => this.byData('menu-button', household.id) ?? first('[data-menu-button]') ?? first('[data-add-household]') ?? first('section input, section button') ?? null);
+    const menus = () => [...this.host.nativeElement.querySelectorAll('[data-menu-button]')].filter(visible);
+    // The household that took its place, or the one before when it was the last
+    const neighbour = () => menus()[Math.min(this.leftIndex, menus().length - 1)];
+    this.refocus(() => this.byData('menu-button', household.id) ?? neighbour() ?? first('[data-add-household]') ?? first('section input, section button') ?? null);
   }
 }

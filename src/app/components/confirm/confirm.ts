@@ -52,19 +52,17 @@ export class ConfirmService {
   }
 
   answer(value: boolean) {
-    const question = this.question();
-    question?.resolve(value);
+    this.question()?.resolve(value);
     this.question.set(null);
-    // Also on a second tap while the dialog fades out: the tap moved focus into the leaving dialog
     if (this.opener?.isConnected) this.opener.focus();
-    const opener = this.opener;
-    if (question) setTimeout(() => this.opener === opener && !this.question() && (this.opener = null), 1000);
+    this.opener = null;
   }
 }
 
 @Component({
   selector: 'app-confirm',
-  host: { '(document:keydown.escape)': 'onEscape($event)' },
+  // A second tap on the dialog while it fades out must not take the focus (its buttons no longer react)
+  host: { '(document:keydown.escape)': 'onEscape($event)', '(mousedown)': 'confirm.question() || $event.preventDefault()' },
   template: `
     @if (confirm.question(); as q) {
       <div class="dialog-backdrop dialog-top fixed inset-0 flex items-center justify-center bg-black/40 p-3"

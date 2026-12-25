@@ -410,4 +410,15 @@ describe('Households', () => {
     expect(calls).toEqual(['B2', 'A2', 'A3']);
     expect(store.households.find((h) => h.id === a.id)!.name).toBe('A3');
   });
+
+  it('shows a new name at once and goes back to the saved one when saving fails', async () => {
+    const household = await twoPeople();
+    vi.spyOn(store, 'update').mockRejectedValue(new Error('offline'));
+    component.editingName.set(household.id);
+    const done = component.finishRename(household, 'Neu');
+    expect(component.households()[0].name).toBe('Neu');
+    await done;
+    expect(component.households()[0].name).toBe('Wir zwei');
+    expect(component.errorText()).toContain('offline');
+  });
 });
