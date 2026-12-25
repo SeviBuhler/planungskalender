@@ -103,7 +103,12 @@ function rangeTitle(first: Date, last: Date): string {
   imports: [PageHeader, ViewPicker, SubscribeDialog, ReminderDialog, ImportDialog, EventFormDialog, EventDetail, EventLabel, ScrollToHour, ScrollIntoView, UndoToast],
   templateUrl: './calendar.html',
   styleUrl: './calendar.css',
-  host: { '(document:keydown.escape)': '!$event.defaultPrevented && dismiss()' },
+  host: {
+    '(document:keydown.escape)': '!$event.defaultPrevented && dismiss()',
+    // The app goes to the background or closes: a waiting delete happens now, not never
+    '(document:visibilitychange)': 'onVisibilityChange()',
+    '(window:pagehide)': 'commitDelete()',
+  },
 })
 export class Calendar {
   readonly weekdays = WEEKDAYS;
@@ -149,6 +154,8 @@ export class Calendar {
   // Deleted, but "Rückgängig" can still bring it back; the server delete runs once the time is up
   readonly pendingDelete = signal<CalendarEvent | null>(null);
   private deleteTimer: ReturnType<typeof setTimeout> | undefined;
+  // Deletes on their way to the server: still hidden, no longer undoable
+  readonly deleting = signal<string[]>([]);
   private openedForm: EventForm | null = null; // as it was when the dialog opened
   // While saving or deleting: the buttons are locked so a double tap does not save twice
   readonly saving = signal(false);
@@ -242,8 +249,8 @@ export class Calendar {
   // Shared events of households that switched the calendar module off stay hidden, and so does
   // an event that waits to be deleted
   private readonly visibleEvents = computed(() => {
-    const pending = this.pendingDelete()?.id;
-    return this.events().filter((e) => e.id !== pending && (e.householdId === null || this.calendarHouseholds().some((h) => h.id === e.householdId)));
+    const hidden = new Set([this.pendingDelete()?.id, ...this.deleting()]);
+    return this.events().filter((e) => !hidden.has(e.id) && (e.householdId === null || this.calendarHouseholds().some((h) => h.id === e.householdId)));
   });
 
   private loadToken = 0;
@@ -582,7 +589,8 @@ export class Calendar {
   private async removeEvent(original: CalendarEvent, following: boolean): Promise<boolean> {
     if (this.saving()) return false;
     if (!following) {
-      await this.commitDelete(); // an earlier delete still waiting goes through first
+      if (this.pendingDelete()?.id === original.id || this.deleting().includes(original.id)) return true; // double tap
+      void this.commitDelete(); // an earlier delete still waiting goes through first
       this.pendingDelete.set(original);
       this.deleteTimer = setTimeout(() => void this.commitDelete(), UNDO_MS);
       return true;
@@ -607,18 +615,25 @@ export class Calendar {
     this.pendingDelete.set(null);
   }
 
-  // Deletes the waiting event on the server; on failure it shows up again with the error
+  onVisibilityChange() {
+    if (document.visibilityState === 'hidden') void this.commitDelete();
+  }
+
+  // Deletes the waiting event on the server; on failure it shows up again with the error.
+  // It leaves the undo state at once, so neither "Rückgängig" nor a second call races the request.
   async commitDelete() {
     const event = this.pendingDelete();
     clearTimeout(this.deleteTimer);
     if (!event) return;
+    this.pendingDelete.set(null);
+    this.deleting.update((ids) => [...ids, event.id]);
     try {
       await this.store.delete(event.id);
       this.events.update((events) => events.filter((e) => e.id !== event.id));
     } catch (error) {
       this.errorText.set(errorMessage(error));
     } finally {
-      this.pendingDelete.update((e) => (e === event ? null : e));
+      this.deleting.update((ids) => ids.filter((id) => id !== event.id));
     }
   }
 }

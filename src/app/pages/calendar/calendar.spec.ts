@@ -735,4 +735,25 @@ describe('Calendar', () => {
     expect(component.runOf(trip, new Date(2026, 11, 29))).toEqual({ before: true, after: false, quiet: true, width: 'calc(100% + 4px)' });
     expect(component.runOf(store.events[0], new Date(2026, 9, 28))).toEqual({ before: false, after: false, quiet: false, width: null });
   });
+
+  it('commits a waiting delete before the next one, once only, and brings the event back when it fails', async () => {
+    await fixture.whenStable();
+    const second = { ...store.events[0], id: 'y', title: 'Kino', start: new Date(2026, 9, 29, 20), end: new Date(2026, 9, 29, 22) };
+    store.events.push(second);
+    await component.reload();
+    const remove = vi.spyOn(store, 'delete');
+    component.editEvent(store.events[0]);
+    await component.deleteDetail();
+    await component.deleteDetail(); // double tap: nothing more
+    component.editEvent(second);
+    await component.deleteDetail();
+    await fixture.whenStable();
+    expect(remove.mock.calls).toEqual([['x']]);
+    expect(component.pendingDelete()?.id).toBe('y');
+
+    remove.mockRejectedValueOnce(new Error('offline'));
+    await component.commitDelete();
+    expect(component.errorText()).toBe('offline');
+    expect(component.pages()[1].monthDays.flatMap((d) => d.events.map((e) => e.id))).toContain('y');
+  });
 });

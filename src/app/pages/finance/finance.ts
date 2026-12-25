@@ -26,6 +26,7 @@ const UNDO_MS = 5000;
 
 // A row just removed with ×, which "Rückgängig" puts back at its place in the same month
 interface RemovedRow {
+  planId: string;
   month: string;
   list: ListKey;
   index: number;
@@ -188,6 +189,7 @@ export class Finance implements OnDestroy {
   }
 
   ngOnDestroy() {
+    clearTimeout(this.undoTimer);
     void this.flushSave();
   }
 
@@ -606,22 +608,28 @@ export class Finance implements OnDestroy {
   removeItem(list: ListKey, index: number) {
     const budget = this.budget();
     const row = budget[list][index] as { name: string };
-    if (!row) return;
+    if (!row || !this.plan()) return;
     const origin = list === 'expenses' ? this.expenseOrigins()[index] ?? null : null;
     this.edit((b) => ({ ...b, [list]: (b[list] as object[]).filter((_, i) => i !== index) }));
     if (list === 'expenses') this.expenseOrigins.update((origins) => origins.filter((_, i) => i !== index));
-    const removed: RemovedRow = { month: budget.month, list, index, row, origin, name: row.name.trim() || 'Position' };
+    const planId = this.plan()?.id;
+    if (!planId) return;
+    const removed: RemovedRow = { planId, month: budget.month, list, index, row, origin, name: row.name.trim() || 'Position' };
     this.removedRow.set(removed);
     clearTimeout(this.undoTimer);
     this.undoTimer = setTimeout(() => this.removedRow.update((r) => (r === removed ? null : r)), UNDO_MS);
+  }
+
+  canUndo(removed: RemovedRow): boolean {
+    return removed.planId === this.plan()?.id && removed.month === this.budget().month;
   }
 
   undoRemove() {
     const removed = this.removedRow();
     clearTimeout(this.undoTimer);
     this.removedRow.set(null);
-    // Another month is open meanwhile: putting the row there would be wrong
-    if (!removed || removed.month !== this.budget().month) return;
+    // Another month or plan is open meanwhile: putting the row there would be wrong
+    if (!removed || !this.canUndo(removed)) return;
     const insert = <T>(items: T[], item: T) => [...items.slice(0, removed.index), item, ...items.slice(removed.index)];
     this.edit((b) => ({ ...b, [removed.list]: insert(b[removed.list] as object[], removed.row) }));
     if (removed.list === 'expenses') this.expenseOrigins.update((origins) => insert(origins, removed.origin ?? -1));

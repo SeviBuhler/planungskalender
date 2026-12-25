@@ -21,7 +21,7 @@
     </app-page-header>
 
     @if (removedRow(); as removed) {
-        @if (removed.month === budget().month) {
+        @if (canUndo(removed)) {
             <app-undo-toast [name]="removed.name" (undo)="undoRemove()" />
         }
     }

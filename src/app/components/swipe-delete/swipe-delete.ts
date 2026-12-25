@@ -59,6 +59,8 @@ export class SwipeDelete {
     if (!this.start) return;
     const done = this.swiping && -this.dx > this.el.offsetWidth * THRESHOLD;
     this.justSwiped = this.swiping;
+    // Only the click right after the swipe is swallowed, not a later tap, key press or mouse click
+    if (this.justSwiped) setTimeout(() => (this.justSwiped = false), 400);
     this.reset();
     if (done) this.appSwipeDelete.emit();
   }

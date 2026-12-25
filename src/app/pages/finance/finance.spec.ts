@@ -482,6 +482,21 @@ describe('Finance', () => {
       expect(component.removedRow()).toBeNull();
     });
 
+    it('does not put a removed row into another plan that was opened meanwhile', async () => {
+      store.plans.push({ id: 'p9', name: 'Ferien', ownerId: ME, householdId: null });
+      store.rows.set('p9/2026-10', month('2026-10', [expense('Hotel', 500)]));
+      await open();
+      await component.selectPlan('p0');
+      component.removeItem('expenses', 0);
+      await component.selectPlan('p9');
+      expect(component.plan()?.id).toBe('p9');
+      expect(component.budget().month).toBe('2026-10');
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('app-undo-toast')).toBeNull();
+      component.undoRemove();
+      expect(component.budget().expenses.map((e) => e.name)).toEqual(['Hotel']);
+    });
+
     it('takes a changed, added and removed monthly expense into the saved later months', async () => {
       await open();
       component.setItem('expenses', 0, 'amountPerUnit', 1450);
