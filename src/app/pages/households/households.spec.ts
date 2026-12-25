@@ -361,7 +361,8 @@ describe('Households', () => {
     input.value = 'Zuhause';
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     fixture.detectChanges();
-    expect((el.querySelector('[data-rename-button]') as HTMLButtonElement).disabled).toBe(true); // saving
+    expect((el.querySelector('[data-rename-button]') as HTMLButtonElement).disabled).toBe(false); // stays tappable while saving
+    expect(component.busy()).toBe(true);
     finish();
     await new Promise((resolve) => setTimeout(resolve));
     fixture.detectChanges();

@@ -243,8 +243,11 @@ export class Households {
     this.refocusAfterLeave(household);
   }
 
-  // Back to ⋯, or after leaving (the card is gone) to the first button of the page
+  // Back to ⋯, or after leaving (the card is gone) to the next household's ⋯ or the first visible control
   private refocusAfterLeave(household: Household) {
-    this.refocus(() => this.byData('menu-button', household.id) ?? this.host.nativeElement.querySelector('button'));
+    // The pencil and ⋯ stay enabled while saving (a tap on them must not get lost), so they can take focus
+    const visible = (e: Element) => e.getClientRects().length > 0;
+    this.refocus(() => this.byData('menu-button', household.id)
+      ?? [...this.host.nativeElement.querySelectorAll('[data-menu-button], [data-add-household], section input, section button')].find(visible) ?? null);
   }
 }

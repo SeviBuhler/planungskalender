@@ -21,21 +21,21 @@
                     } @else {
                         <h2 class="min-w-0 break-words font-semibold text-lg">{{ h.name }}</h2>
                         <button type="button" class="flex size-9 shrink-0 items-center justify-center rounded-full text-brand hover:bg-accent-soft dark:text-brand-soft disabled:opacity-60"
-                                [disabled]="busy()" (click)="startRename(h)" [attr.data-rename-button]="h.id" [attr.aria-label]="'Name von „' + h.name + '“ ändern'">
+                                (click)="startRename(h)" [attr.data-rename-button]="h.id" [attr.aria-label]="'Name von „' + h.name + '“ ändern'">
                             <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z" /><path d="M13.5 6.5l4 4" /></svg>
                         </button>
                     }
                     <span class="ml-auto text-sm">{{ h.memberCount }} {{ h.memberCount === 1 ? 'Mitglied' : 'Mitglieder' }}</span>
                     <!-- Rarely needed and with consequences: behind ⋯ instead of loose buttons -->
                     <div class="relative" data-household-menu>
-                        <button type="button" class="flex size-9 items-center justify-center rounded-full text-xl leading-none hover:bg-sunken disabled:opacity-60" [disabled]="busy()"
+                        <button type="button" class="flex size-9 items-center justify-center rounded-full text-xl leading-none hover:bg-sunken"
                                 aria-haspopup="menu" [attr.aria-expanded]="menuId() === h.id" [attr.data-menu-button]="h.id" [attr.aria-label]="'Weitere Aktionen für „' + h.name + '“'"
                                 (click)="openMenu(h)">⋯</button>
                         @if (menuId() === h.id) {
                             <div role="menu" [attr.data-menu]="h.id" (keydown)="menuKey($event)" animate.enter="anim-menu-in" animate.leave="anim-menu-out"
                                  class="absolute right-0 top-full z-20 mt-1 w-56 rounded-xl bg-raised p-1 text-sm shadow-xl ring-1 ring-black/5 dark:ring-white/10">
-                                <button role="menuitem" type="button" class="block w-full rounded-lg px-3 py-2 text-left hover:bg-highlight" (click)="closeMenu(); renewCode(h)">Neuen Einladungscode erzeugen</button>
-                                <button role="menuitem" type="button" class="block w-full rounded-lg px-3 py-2 text-left text-danger hover:bg-danger-soft" (click)="closeMenu(); leave(h)">Haushalt verlassen</button>
+                                <button role="menuitem" type="button" [disabled]="busy()" class="disabled:opacity-60 block w-full rounded-lg px-3 py-2 text-left hover:bg-highlight" (click)="closeMenu(); renewCode(h)">Neuen Einladungscode erzeugen</button>
+                                <button role="menuitem" type="button" [disabled]="busy()" class="disabled:opacity-60 block w-full rounded-lg px-3 py-2 text-left text-danger hover:bg-danger-soft" (click)="closeMenu(); leave(h)">Haushalt verlassen</button>
                             </div>
                         }
                     </div>
@@ -73,7 +73,7 @@
 
         @if (households().length > 0 && !addOpen()) {
             <!-- Most people have one household: creating or joining another stays folded away -->
-            <button type="button" class="self-start px-3 py-2 rounded-lg text-sm font-semibold text-brand hover:bg-accent-soft dark:text-brand-soft" (click)="addOpen.set(true)">+ Weiterer Haushalt</button>
+            <button type="button" class="self-start px-3 py-2 rounded-lg text-sm font-semibold text-brand hover:bg-accent-soft dark:text-brand-soft" (click)="addOpen.set(true)" data-add-household>+ Weiterer Haushalt</button>
         } @else if (!loading()) {
         <div class="grid gap-4 md:grid-cols-2">
             <section class="rounded-lg bg-surface text-fg shadow p-4 flex flex-col gap-3">
