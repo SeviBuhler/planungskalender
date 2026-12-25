@@ -141,16 +141,20 @@ export class Households {
 
   startRename(household: Household) {
     this.editingName.set(household.id);
-    // After rendering: focus the field that replaced the title
-    afterNextRender(() => this.host.nativeElement.querySelector<HTMLInputElement>(`[data-rename="${household.id}"]`)?.select(), { injector: this.injector });
+    afterNextRender(() => {
+      const input = this.host.nativeElement.querySelector<HTMLInputElement>(`[data-rename="${household.id}"]`);
+      input?.focus();
+      input?.select();
+    }, { injector: this.injector });
   }
 
-  finishRename(household: Household, name: string | null) {
+  // Enter saves, Escape cancels (name null): both give keyboard focus back to the pencil, once the
+  // save is done (the pencil is disabled meanwhile). A blur from tapping elsewhere leaves focus there.
+  async finishRename(household: Household, name: string | null, refocus = false) {
     if (this.editingName() !== household.id) return; // Enter already saved, the blur that follows does nothing
     this.editingName.set(null);
-    // Keyboard focus goes back to the pencil that replaced the field
-    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(`[data-rename-button="${household.id}"]`)?.focus(), { injector: this.injector });
-    return name === null ? undefined : this.rename(household, name);
+    if (name !== null) await this.rename(household, name);
+    if (refocus) afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(`[data-rename-button="${household.id}"]`)?.focus(), { injector: this.injector });
   }
 
   // Escape closes the ⋯ menu and gives focus back to its button

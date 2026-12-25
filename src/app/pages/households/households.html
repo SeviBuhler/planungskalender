@@ -16,8 +16,8 @@
             <section class="rounded-lg bg-surface text-fg shadow p-4 flex flex-col gap-3">
                 <div class="flex flex-wrap items-center gap-2">
                     @if (editingName() === h.id) {
-                        <input #nameInput class="flex-1 min-w-40 p-2 rounded bg-raised font-semibold text-lg" [ngModel]="h.name" [disabled]="busy()" aria-label="Name des Haushalts" enterkeyhint="done" [attr.data-rename]="h.id"
-                               (keydown.enter)="finishRename(h, nameInput.value)" (keydown.escape)="finishRename(h, null)" (blur)="finishRename(h, nameInput.value)" />
+                        <input #nameInput class="flex-1 min-w-40 p-2 rounded bg-raised font-semibold text-lg" [value]="h.name" [disabled]="busy()" aria-label="Name des Haushalts" enterkeyhint="done" [attr.data-rename]="h.id"
+                               (keydown.enter)="finishRename(h, nameInput.value, true)" (keydown.escape)="finishRename(h, null, true)" (blur)="finishRename(h, nameInput.value)" />
                     } @else {
                         <h2 class="min-w-0 break-words font-semibold text-lg">{{ h.name }}</h2>
                         <button type="button" class="flex size-9 shrink-0 items-center justify-center rounded-full text-brand hover:bg-accent-soft dark:text-brand-soft disabled:opacity-60"
@@ -34,8 +34,8 @@
                         @if (menuId() === h.id) {
                             <div role="menu" [attr.data-menu]="h.id" (keydown)="menuKey($event)" animate.enter="anim-menu-in" animate.leave="anim-menu-out"
                                  class="absolute right-0 top-full z-20 mt-1 w-56 rounded-xl bg-raised p-1 text-sm shadow-xl ring-1 ring-black/5 dark:ring-white/10">
-                                <button role="menuitem" type="button" class="block w-full rounded-lg px-3 py-2 text-left hover:bg-highlight" (click)="menuId.set(null); renewCode(h)">Neuen Einladungscode erzeugen</button>
-                                <button role="menuitem" type="button" class="block w-full rounded-lg px-3 py-2 text-left text-danger hover:bg-danger-soft" (click)="menuId.set(null); leave(h)">Haushalt verlassen</button>
+                                <button role="menuitem" type="button" class="block w-full rounded-lg px-3 py-2 text-left hover:bg-highlight" (click)="closeMenu(); renewCode(h)">Neuen Einladungscode erzeugen</button>
+                                <button role="menuitem" type="button" class="block w-full rounded-lg px-3 py-2 text-left text-danger hover:bg-danger-soft" (click)="closeMenu(); leave(h)">Haushalt verlassen</button>
                             </div>
                         }
                     </div>

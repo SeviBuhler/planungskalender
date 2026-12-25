@@ -344,4 +344,39 @@ describe('Households', () => {
     expect(component.editingName()).toBeNull();
     expect(household.name).not.toBe('Anders');
   });
+
+  it('gives focus back to the pencil after a slow rename with Enter, but not after a blur', async () => {
+    document.body.appendChild(fixture.nativeElement);
+    const household = await twoPeople();
+    let finish!: () => void;
+    const original = store.update.bind(store);
+    vi.spyOn(store, 'update').mockImplementation((id, change) => new Promise<void>((resolve) => (finish = resolve)).then(() => original(id, change)));
+    const el = fixture.nativeElement as HTMLElement;
+    component.startRename(household);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const input = el.querySelector('input[aria-label="Name des Haushalts"]') as HTMLInputElement;
+    expect(document.activeElement).toBe(input);
+    expect(input.selectionEnd! - input.selectionStart!).toBe(household.name.length);
+    input.value = 'Zuhause';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    fixture.detectChanges();
+    expect((el.querySelector('[data-rename-button]') as HTMLButtonElement).disabled).toBe(true); // saving
+    finish();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(el.querySelector('[data-rename-button]'));
+
+    // Blur: tapping into another field keeps the focus there
+    component.startRename(component.households()[0]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const other = el.querySelector('input[placeholder="Einladungscode"], input[type=checkbox]') as HTMLInputElement;
+    other.focus();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(other);
+    fixture.nativeElement.remove();
+  });
 });
