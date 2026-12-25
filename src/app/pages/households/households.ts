@@ -72,7 +72,9 @@ export class Households {
 
   async reload() {
     try {
-      this.households.set(await this.store.list());
+      // Names still waiting to be saved stay shown instead of the older saved ones
+      const pending = this.pendingNames;
+      this.households.set((await this.store.list()).map((h) => (pending.has(h.id) ? { ...h, name: pending.get(h.id)! } : h)));
       // The names are a nice extra: without them the page still works
       this.members.set(await this.store.memberNames().catch(() => new Map()));
     } catch (error) {
@@ -161,6 +163,8 @@ export class Households {
     this.editingName.set(household.id);
     afterNextRender(() => {
       const input = this.host.nativeElement.querySelector<HTMLInputElement>(`[data-rename="${household.id}"]`);
+      // Set once: a reload while typing does not overwrite the field
+      if (input) input.value = this.households().find((h) => h.id === household.id)?.name ?? household.name;
       input?.focus();
       input?.select();
     }, { injector: this.injector });
@@ -175,19 +179,31 @@ export class Households {
     if (!event) this.refocus(() => this.byData('rename-button', household.id));
     const trimmed = name?.trim();
     if (!trimmed || trimmed === household.name) return this.renames;
-    // Shown at once: reopening the field during the save starts from the new name
-    this.households.update((list) => list.map((h) => (h.id === household.id ? { ...h, name: trimmed } : h)));
-    const focusAfter = event ? (event.relatedTarget as Element | null) : () => this.byData('rename-button', household.id);
+    // Shown at once (also over reloads until saved): reopening the field during the save starts from it
+    const id = household.id;
+    this.pendingNames.set(id, trimmed);
+    this.households.update((list) => list.map((h) => (h.id === id ? { ...h, name: trimmed } : h)));
+    const focusAfter = event ? (event.relatedTarget as Element | null) : () => this.byData('rename-button', id);
     this.renames = this.renames.then(async () => {
       while (this.busy()) await new Promise((resolve) => setTimeout(resolve, 50)); // another change is running
-      await this.run(() => this.store.update(household.id, { name: trimmed }).catch(async (error) => {
-        await this.reload(); // the saved name again instead of the one shown in advance
-        throw error;
-      }), focusAfter);
+      // Not through run(): a queued save must not clear the error of the one before
+      this.busy.set(true);
+      try {
+        await this.store.update(id, { name: trimmed });
+      } catch (error) {
+        this.errorText.set(errorMessage(error));
+        if (this.pendingNames.get(id) === trimmed) this.pendingNames.delete(id); // back to the saved name
+      } finally {
+        if (this.pendingNames.get(id) === trimmed) this.pendingNames.delete(id);
+        this.busy.set(false);
+      }
+      await this.reload();
+      this.refocus(typeof focusAfter === 'function' ? focusAfter : () => focusAfter);
     });
     return this.renames;
   }
   private renames: Promise<void> = Promise.resolve();
+  private readonly pendingNames = new Map<string, string>();
   private leftIndex = 0;
 
   // Escape closes the ⋯ menu and gives focus back to its button

@@ -421,4 +421,25 @@ describe('Households', () => {
     expect(component.households()[0].name).toBe('Wir zwei');
     expect(component.errorText()).toContain('offline');
   });
+
+  it('keeps names waiting to be saved over reloads and the error of a failed one', async () => {
+    await store.create('Zweiter', ['finance']);
+    await twoPeople();
+    const [a, b] = component.households();
+    const original = store.update.bind(store);
+    vi.spyOn(store, 'update').mockImplementation(async (id, change) => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      if (id === a.id) throw new Error('offline');
+      return original(id, change);
+    });
+    component.editingName.set(a.id);
+    void component.finishRename(a, 'A2');
+    component.editingName.set(b.id);
+    const last = component.finishRename(b, 'B2');
+    await new Promise((resolve) => setTimeout(resolve, 30)); // A2 failed and reloaded, B2 still waiting
+    expect(component.households().map((h) => h.name)).toEqual([a.name, 'B2']);
+    await last;
+    expect(component.households().map((h) => h.name)).toEqual([a.name, 'B2']);
+    expect(component.errorText()).toContain('offline');
+  });
 });

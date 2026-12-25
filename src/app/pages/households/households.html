@@ -16,7 +16,7 @@
             <section class="rounded-lg bg-surface text-fg shadow p-4 flex flex-col gap-3">
                 <div class="flex flex-wrap items-center gap-2">
                     @if (editingName() === h.id) {
-                        <input #nameInput class="flex-1 min-w-40 p-2 rounded bg-raised font-semibold text-lg" [value]="h.name" aria-label="Name des Haushalts" enterkeyhint="done" [attr.data-rename]="h.id"
+                        <input #nameInput class="flex-1 min-w-40 p-2 rounded bg-raised font-semibold text-lg" aria-label="Name des Haushalts" enterkeyhint="done" [attr.data-rename]="h.id"
                                (keydown.enter)="finishRename(h, nameInput.value)" (keydown.escape)="finishRename(h, null)" (blur)="finishRename(h, nameInput.value, $event)" />
                     } @else {
                         <h2 class="min-w-0 break-words font-semibold text-lg">{{ h.name }}</h2>
