@@ -85,6 +85,15 @@
         <button class="px-4 py-2 rounded-lg shadow bg-indigo-600 dark:bg-indigo-700 hover:bg-fuchsia-500 text-white" (click)="goToNextMonth()" aria-label="Nächster Monat">›</button>
     </div>
 
+    <!-- Phones: the result stays in view above the scrolling card; a tap jumps to the full summary -->
+    <button type="button" class="md:hidden mb-2 flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-semibold shadow"
+            [class]="result().plannedCovered ? 'bg-ok text-ok-ink' : 'bg-alert text-alert-ink'"
+            [attr.aria-label]="'Ende Monat ' + chf(result().endBalance) + ' CHF, ' + (result().plannedCovered ? 'Ausgaben gedeckt' : 'Ausgaben nicht gedeckt') + '. Zur Zusammenfassung'"
+            (click)="summaryCard.scrollIntoView({ behavior: 'smooth', block: 'start' })">
+        <span>Ende Monat: {{ chf(result().endBalance) }} CHF</span>
+        <span>{{ result().plannedCovered ? '✓ Ausgaben gedeckt' : '! Nicht gedeckt' }}</span>
+    </button>
+
     <!-- Phones: income to summary is one card that scrolls by itself; plan, month and header stay -->
     <div class="grid gap-4 lg:grid-cols-3 max-md:gap-0 max-md:min-h-0 max-md:flex-1 max-md:overflow-y-auto max-md:overscroll-contain max-md:rounded-lg max-md:bg-surface max-md:shadow">
         <div class="lg:col-span-2 flex flex-col gap-4 max-md:gap-0">
@@ -226,7 +235,7 @@
         </div>
 
         <!-- Zusammenfassung -->
-        <aside class="rounded-lg bg-surface text-fg shadow p-4 h-fit lg:sticky lg:top-4 max-md:rounded-none max-md:shadow-none">
+        <aside #summaryCard class="scroll-mt-2 rounded-lg bg-surface text-fg shadow p-4 h-fit lg:sticky lg:top-4 max-md:rounded-none max-md:shadow-none">
             <h3 class="font-semibold text-lg mb-3">Zusammenfassung</h3>
             <dl class="grid grid-cols-2 gap-y-2 text-sm">
                 <dt>Übertrag Vormonat</dt><dd class="text-right">{{ chf(budget().startBalance) }}</dd>
