@@ -46,11 +46,28 @@ export class Households {
   }
 
   // One change at a time: the buttons are locked meanwhile, so a double tap does not run it twice
-  private run(action: () => Promise<unknown>) {
-    return runBusy(this.busy, async () => {
+  // The buttons are disabled meanwhile, and the browser drops the focus of a disabled button: once the
+  // change is done, the focus goes back to where it was (or to `focusAfter`), unless the user moved on.
+  private async run(action: () => Promise<unknown>, focusAfter: Element | null | (() => Element | null) = document.activeElement) {
+    await runBusy(this.busy, async () => {
       await action();
       await this.reload();
     }, this.errorText);
+    this.refocus(typeof focusAfter === 'function' ? focusAfter : () => focusAfter);
+  }
+
+  // Focuses the element after the next render, only if focus was lost (it sits on body)
+  private refocus(target: () => Element | null | undefined) {
+    afterNextRender(() => {
+      const active = document.activeElement;
+      if (active && active !== document.body) return;
+      const element = target();
+      if (element instanceof HTMLElement && element.isConnected) element.focus();
+    }, { injector: this.injector });
+  }
+
+  private byData(name: string, id: string) {
+    return this.host.nativeElement.querySelector<HTMLElement>(`[data-${name}="${id}"]`);
   }
 
   async reload() {
@@ -136,7 +153,8 @@ export class Households {
       `Neuen Einladungscode für „${household.name}“ erzeugen? Der bisherige Code ${household.inviteCode} funktioniert danach nicht mehr. Wer schon Mitglied ist, bleibt es.`,
       'Neuer Code'
     );
-    if (ok) await this.run(() => this.store.renewInviteCode(household.id));
+    if (ok) await this.run(() => this.store.renewInviteCode(household.id), () => this.byData('menu-button', household.id));
+    else this.refocus(() => this.byData('menu-button', household.id));
   }
 
   startRename(household: Household) {
@@ -148,13 +166,14 @@ export class Households {
     }, { injector: this.injector });
   }
 
-  // Enter saves, Escape cancels (name null): both give keyboard focus back to the pencil, once the
-  // save is done (the pencil is disabled meanwhile). A blur from tapping elsewhere leaves focus there.
-  async finishRename(household: Household, name: string | null, refocus = false) {
+  // Enter saves, Escape cancels (name null): both give keyboard focus back to the pencil once the save
+  // is done. A blur keeps the control the user went to (`event.relatedTarget`) focused.
+  async finishRename(household: Household, name: string | null, event?: FocusEvent) {
     if (this.editingName() !== household.id) return; // Enter already saved, the blur that follows does nothing
     this.editingName.set(null);
-    if (name !== null) await this.rename(household, name);
-    if (refocus) afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(`[data-rename-button="${household.id}"]`)?.focus(), { injector: this.injector });
+    const next = () => (event ? (event.relatedTarget as Element | null) : this.byData('rename-button', household.id));
+    if (name !== null && name.trim() && name.trim() !== household.name) await this.run(() => this.store.update(household.id, { name: name.trim() }), event ? next() : next);
+    else this.refocus(next);
   }
 
   // Escape closes the ⋯ menu and gives focus back to its button
@@ -185,11 +204,6 @@ export class Households {
     if (this.menuId() && !(event.target as Element | null)?.closest?.('[data-household-menu]')) this.menuId.set(null);
   }
 
-  async rename(household: Household, name: string) {
-    if (!name.trim() || name.trim() === household.name) return;
-    await this.run(() => this.store.update(household.id, { name: name.trim() }));
-  }
-
   async remove(household: Household, member: HouseholdMember) {
     const keep = await this.confirm.choose(
       `${member.name} aus „${household.name}“ entfernen? Der Haushalt bekommt einen neuen Schlüssel und einen neuen Einladungscode, damit ${member.name} nichts Neues mehr lesen und nicht einfach wieder beitreten kann. Wo sollen die Termine, Finanzpläne und Einkaufslisten bleiben, die ${member.name} hier geteilt hat?`,
@@ -209,6 +223,7 @@ export class Households {
         'Verlassen'
       );
       if (ok) await this.run(() => this.store.leave(household.id));
+      this.refocusAfterLeave(household);
       return;
     }
     const keep = await this.confirm.choose(
@@ -220,5 +235,11 @@ export class Households {
       'Verlassen'
     );
     if (keep) await this.run(() => this.store.leave(household.id, { household: keep[0], mine: keep[1] }));
+    this.refocusAfterLeave(household);
+  }
+
+  // Back to ⋯, or after leaving (the card is gone) to the first button of the page
+  private refocusAfterLeave(household: Household) {
+    this.refocus(() => this.byData('menu-button', household.id) ?? this.host.nativeElement.querySelector('main button, button'));
   }
 }

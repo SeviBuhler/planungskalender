@@ -372,8 +372,13 @@ describe('Households', () => {
     component.startRename(component.households()[0]);
     fixture.detectChanges();
     await fixture.whenStable();
-    const other = el.querySelector('input[placeholder="Einladungscode"], input[type=checkbox]') as HTMLInputElement;
+    (el.querySelector('input[aria-label="Name des Haushalts"]') as HTMLInputElement).value = 'Daheim';
+    const other = el.querySelector('input[type=checkbox]') as HTMLInputElement;
     other.focus();
+    expect(store.update).toHaveBeenCalledTimes(2);
+    other.blur(); // what the browser does when the box is disabled during the save
+    finish();
+    await new Promise((resolve) => setTimeout(resolve));
     fixture.detectChanges();
     await fixture.whenStable();
     expect(document.activeElement).toBe(other);
