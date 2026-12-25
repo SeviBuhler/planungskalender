@@ -166,20 +166,23 @@ export class Households {
     }, { injector: this.injector });
   }
 
-  // Enter saves, Escape cancels (name null): both give keyboard focus back to the pencil once the save
-  // is done. A blur keeps the control the user went to (`event.relatedTarget`) focused.
-  async finishRename(household: Household, name: string | null, event?: FocusEvent) {
-    if (this.editingName() !== household.id) return; // Enter already saved, the blur that follows does nothing
+  // Enter saves, Escape cancels (name null): focus goes straight back to the pencil (it stays enabled
+  // while saving). A blur keeps the control the user went to. Renames are saved one after the other in
+  // the order they were finished, so a newer name never gets overwritten by an older one.
+  finishRename(household: Household, name: string | null, event?: FocusEvent) {
+    if (this.editingName() !== household.id) return Promise.resolve(); // Enter already saved, the blur that follows does nothing
     this.editingName.set(null);
-    const next = () => (event ? (event.relatedTarget as Element | null) : this.byData('rename-button', household.id));
-    if (name !== null && name.trim() && name.trim() !== household.name) {
-      // Another save may still be running (the previous rename when the next pencil was tapped): wait for it
-      while (this.busy()) await new Promise((resolve) => setTimeout(resolve, 50));
-      await this.run(() => this.store.update(household.id, { name: name.trim() }), event ? next() : next);
-      return;
-    }
-    this.refocus(next);
+    if (!event) this.refocus(() => this.byData('rename-button', household.id));
+    const trimmed = name?.trim();
+    if (!trimmed) return this.renames;
+    const focusAfter = event ? (event.relatedTarget as Element | null) : () => this.byData('rename-button', household.id);
+    this.renames = this.renames.then(async () => {
+      while (this.busy()) await new Promise((resolve) => setTimeout(resolve, 50)); // another change is running
+      if (trimmed !== this.households().find((h) => h.id === household.id)?.name) await this.run(() => this.store.update(household.id, { name: trimmed }), focusAfter);
+    });
+    return this.renames;
   }
+  private renames: Promise<void> = Promise.resolve();
 
   // Escape closes the ⋯ menu and gives focus back to its button
   closeMenu() {
@@ -247,7 +250,7 @@ export class Households {
   private refocusAfterLeave(household: Household) {
     // The pencil and ⋯ stay enabled while saving (a tap on them must not get lost), so they can take focus
     const visible = (e: Element) => e.getClientRects().length > 0;
-    this.refocus(() => this.byData('menu-button', household.id)
-      ?? [...this.host.nativeElement.querySelectorAll('[data-menu-button], [data-add-household], section input, section button')].find(visible) ?? null);
+    const first = (selector: string) => [...this.host.nativeElement.querySelectorAll(selector)].find(visible);
+    this.refocus(() => this.byData('menu-button', household.id) ?? first('[data-menu-button]') ?? first('[data-add-household]') ?? first('section input, section button') ?? null);
   }
 }

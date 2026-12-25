@@ -362,6 +362,7 @@ describe('Households', () => {
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     fixture.detectChanges();
     expect((el.querySelector('[data-rename-button]') as HTMLButtonElement).disabled).toBe(false); // stays tappable while saving
+    await new Promise((resolve) => setTimeout(resolve));
     expect(component.busy()).toBe(true);
     finish();
     await new Promise((resolve) => setTimeout(resolve));
@@ -376,6 +377,7 @@ describe('Households', () => {
     (el.querySelector('input[aria-label="Name des Haushalts"]') as HTMLInputElement).value = 'Daheim';
     const other = el.querySelector('input[type=checkbox]') as HTMLInputElement;
     other.focus();
+    await new Promise((resolve) => setTimeout(resolve, 60)); // the queued save starts
     expect(store.update).toHaveBeenCalledTimes(2);
     other.blur(); // what the browser does when the box is disabled during the save
     finish();
@@ -384,5 +386,28 @@ describe('Households', () => {
     await fixture.whenStable();
     expect(document.activeElement).toBe(other);
     fixture.nativeElement.remove();
+  });
+
+  it('saves renames in the order they were finished, also while an earlier one is still saving', async () => {
+    await store.create('Zweiter', ['finance']);
+    await twoPeople();
+    const [a, b] = component.households();
+    const calls: string[] = [];
+    const original = store.update.bind(store);
+    vi.spyOn(store, 'update').mockImplementation(async (id, change) => {
+      calls.push(change.name!);
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      return original(id, change);
+    });
+    component.editingName.set(b.id);
+    const first = component.finishRename(b, 'B2');
+    component.editingName.set(a.id);
+    void component.finishRename(a, 'A2');
+    component.editingName.set(a.id);
+    const last = component.finishRename(a, 'A3');
+    await first;
+    await last;
+    expect(calls).toEqual(['B2', 'A2', 'A3']);
+    expect(store.households.find((h) => h.id === a.id)!.name).toBe('A3');
   });
 });

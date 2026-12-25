@@ -100,6 +100,9 @@ describe('ConfirmDialog', () => {
     service.answer(false);
     expect(await answer).toBe(false);
     expect(document.activeElement).toBe(opener);
+    other.focus(); // a second tap on the fading dialog
+    service.answer(false);
+    expect(document.activeElement).toBe(opener);
     opener.remove();
     other.remove();
   });

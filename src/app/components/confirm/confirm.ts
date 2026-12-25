@@ -52,10 +52,13 @@ export class ConfirmService {
   }
 
   answer(value: boolean) {
-    this.question()?.resolve(value);
+    const question = this.question();
+    question?.resolve(value);
     this.question.set(null);
+    // Also on a second tap while the dialog fades out: the tap moved focus into the leaving dialog
     if (this.opener?.isConnected) this.opener.focus();
-    this.opener = null;
+    const opener = this.opener;
+    if (question) setTimeout(() => this.opener === opener && !this.question() && (this.opener = null), 1000);
   }
 }
 
