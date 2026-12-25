@@ -229,3 +229,13 @@ html.dark { color-scheme: dark; }
 /* Checkboxes and radio buttons in the brand violet instead of the browser's blue */
 :root { accent-color: var(--color-brand); }
 .dark { accent-color: var(--color-brand-soft); }
+
+/* Wisch-Löschen (components/swipe-delete): red field in the space a row leaves */
+.swipe-delete-under {
+  position: absolute; top: 0; bottom: 0; left: 100%;
+  display: flex; align-items: center; justify-content: flex-end; gap: 0.4rem;
+  padding-right: 1rem; overflow: hidden; white-space: nowrap;
+  background: var(--color-red-600); color: white; font-weight: 600; font-size: 0.875rem;
+}
+.swipe-delete-under svg { width: 1.1rem; height: 1.1rem; flex-shrink: 0; }
+.swipe-delete-under.past { background: var(--color-red-700); justify-content: flex-start; padding-left: 1rem; }
