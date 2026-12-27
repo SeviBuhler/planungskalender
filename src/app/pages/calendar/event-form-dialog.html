@@ -1,11 +1,17 @@
 @let f = form();
-<h2 class="font-semibold text-xl flex items-center gap-2">
-    @if (f.category === 'birthday') {
-        <app-birthday-icon />{{ f.original ? 'Geburtstag bearbeiten' : 'Neuer Geburtstag' }}
-    } @else {
-        {{ f.original ? 'Termin bearbeiten' : 'Neuer Termin' }}
-    }
-</h2>
+@if (!f.original && canSwitch()) {
+    <!-- New entry: Termin or Todo; the switch says what it is, a heading only for birthdays -->
+    <app-kind-switch kind="event" (kindChange)="switchToTodo.emit()" />
+}
+@if (f.original || !canSwitch() || f.category === 'birthday') {
+    <h2 class="font-semibold text-xl flex items-center gap-2">
+        @if (f.category === 'birthday') {
+            <app-birthday-icon />{{ f.original ? 'Geburtstag bearbeiten' : 'Neuer Geburtstag' }}
+        } @else {
+            {{ f.original ? 'Termin bearbeiten' : 'Neuer Termin' }}
+        }
+    </h2>
+}
 <input class="p-2 rounded bg-raised" [ngModel]="f.title" (ngModelChange)="patch.emit({ title: $event })" placeholder="Titel" aria-label="Titel" />
 <label class="flex items-center gap-2 text-sm"><input type="checkbox" [ngModel]="f.allDay" (ngModelChange)="patch.emit({ allDay: $event })" /> Ganztägig</label>
 <div class="grid grid-cols-2 gap-2 text-sm">

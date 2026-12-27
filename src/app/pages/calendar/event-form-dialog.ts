@@ -6,6 +6,7 @@ import { ALL_DAY_REMINDERS, CATEGORIES, RECURRENCES, REMINDERS } from '../../fea
 import { HouseholdMember } from '../../features/households/household-store';
 import { Select, SelectOption } from '../../components/select/select';
 import { BirthdayIcon } from '../../components/birthday-icon/birthday-icon';
+import { KindSwitch } from './kind-switch';
 
 const SCOPE_OPTIONS: SelectOption[] = [
   { value: 'one', label: 'Nur diesen Termin' },
@@ -20,7 +21,7 @@ const CATEGORY_OPTIONS: SelectOption[] = [{ value: '', label: 'Keine' }, ...CATE
 // reports each change. Sits inside the dialog card (display: contents keeps the card's layout).
 @Component({
   selector: 'app-event-form-dialog',
-  imports: [FormsModule, Select, BirthdayIcon],
+  imports: [FormsModule, Select, BirthdayIcon, KindSwitch],
   host: { style: 'display: contents', '(keydown.enter)': 'onEnter($event)' },
   templateUrl: './event-form-dialog.html',
 })
@@ -31,6 +32,7 @@ export class EventFormDialog {
   readonly userId = input<string | null>(null);
   readonly visibilityOptions = input<SelectOption[]>([]);
   readonly members = input<HouseholdMember[]>([]); // of the chosen household
+  readonly canSwitch = input(false); // a new entry may become a todo
 
   readonly patch = output<Partial<EventForm>>();
   readonly categoryChange = output<Category | ''>();
@@ -40,6 +42,7 @@ export class EventFormDialog {
 
   readonly remove = output<void>();
   readonly cancel = output<void>();
+  readonly switchToTodo = output<void>();
 
   readonly scopeOptions = SCOPE_OPTIONS;
   readonly recurrenceOptions = RECURRENCE_OPTIONS;

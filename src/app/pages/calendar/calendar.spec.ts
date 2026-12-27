@@ -10,6 +10,40 @@ import { Household, HouseholdStore } from '../../features/households/household-s
 import { ConfirmService } from '../../components/confirm/confirm';
 import { Vault } from '../../features/crypto/vault';
 import { canEditParticipants, showsRecurrence } from '../../features/calendar/event-form';
+import { TodoStore } from '../../features/todos/todo-store';
+import { Todo, TodoInput } from '../../features/todos/todo';
+
+// Like the database: ticking a repeating todo creates the next one, unticking removes it again
+class FakeTodoStore {
+  todos: Todo[] = [];
+  private nextId = 1;
+  async list() { return this.todos.map((t) => ({ ...t })); }
+  async create(input: TodoInput) {
+    this.todos.push({ ...input, id: `t${this.nextId++}`, ownerId: 'me', doneAt: null, doneBy: null });
+  }
+  async update(id: string, input: TodoInput) {
+    this.todos = this.todos.map((t) => (t.id === id ? { ...t, ...input } : t));
+  }
+  follows = new Map<string, string>();
+  async setDone(id: string, done: boolean, next?: { due: Date | null; assigneeId: string | null }) {
+    const todo = this.todos.find((t) => t.id === id)!;
+    if (done) {
+      todo.doneAt = new Date();
+      todo.doneBy = 'me';
+      if (todo.recurrence && next?.due) {
+        const nextId = `t${this.nextId++}`;
+        this.todos.push({ ...todo, id: nextId, due: next.due, assigneeId: todo.alternate ? next.assigneeId : todo.assigneeId, doneAt: null, doneBy: null });
+        this.follows.set(id, nextId);
+      }
+    } else {
+      todo.doneAt = null;
+      todo.doneBy = null;
+      const nextId = this.follows.get(id);
+      this.todos = this.todos.filter((t) => t.id !== nextId || t.doneAt);
+    }
+  }
+  async delete(id: string) { this.todos = this.todos.filter((t) => t.id !== id); }
+}
 
 class FakeCalendarStore {
   events: CalendarEvent[] = [];
@@ -58,6 +92,7 @@ function pointer(type: string, x: number, y = 0) {
 
 describe('Calendar', () => {
   let store: FakeCalendarStore;
+  let todoStore: FakeTodoStore;
   let fixture: ComponentFixture<Calendar>;
   let component: Calendar;
 
@@ -66,6 +101,7 @@ describe('Calendar', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(2026, 9, 26, 12));
     store = new FakeCalendarStore();
+    todoStore = new FakeTodoStore();
     store.events.push({
       id: 'x', title: 'Zahnarzt', description: null, start: new Date(2026, 9, 28, 9), end: new Date(2026, 9, 28, 10),
       allDay: false, ownerId: 'me', householdId: null, category: null, seriesId: null, recurrence: null, recurrenceUntil: null, reminderMinutes: null, birthYear: null,
@@ -75,6 +111,7 @@ describe('Calendar', () => {
       providers: [
         provideRouter([]),
         { provide: CalendarStore, useValue: store },
+        { provide: TodoStore, useValue: todoStore },
         { provide: HouseholdStore, useValue: new FakeHouseholdStore() },
       ],
     }).compileComponents();
@@ -755,5 +792,78 @@ describe('Calendar', () => {
     await component.commitDelete();
     expect(component.errorText()).toBe('offline');
     expect(component.pages()[1].monthDays.flatMap((d) => d.events.map((e) => e.id))).toContain('y');
+  });
+
+  describe('todos', () => {
+    const todo = (changes: Partial<Todo>): Todo => ({
+      id: 't0', title: 'Müll', note: null, due: new Date(2026, 9, 26), allDay: true, ownerId: 'me', householdId: null,
+      assigneeId: null, alternate: false, recurrence: null, reminderMinutes: null, doneAt: null, doneBy: null, ...changes,
+    });
+    const reload = async () => {
+      await component.loadTodos();
+      fixture.detectChanges();
+    };
+    const cell = (day: number) => component.pages()[1].monthDays.find((d) => d.inMonth && d.date.getDate() === day)!;
+
+    it('shows how many are open per day; overdue ones also on today, in red', async () => {
+      todoStore.todos.push(todo({ id: 'a', title: 'Steuern', due: new Date(2026, 9, 22) }), todo({ id: 'b' }), todo({ id: 'c', doneAt: new Date() }));
+      await reload();
+      expect(cell(22).todos).toEqual({ open: 1, late: true, done: 0 });
+      expect(cell(26).todos).toEqual({ open: 2, late: true, done: 1 });
+      expect(component.todoButton().open).toBe(2);
+      const badge = [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === '2 offene Todos');
+      expect(badge).toBeDefined();
+    });
+
+    it('adds a todo for the day of the sheet with the quick field', async () => {
+      component.openTodos(new Date(2026, 9, 28));
+      await component.quickAddTodo('Velo flicken');
+      expect(todoStore.todos.map((t) => [t.title, t.due, t.householdId])).toEqual([['Velo flicken', new Date(2026, 9, 28), null]]);
+      expect(cell(28).todos.open).toBe(1);
+    });
+
+    it('ticks a repeating household todo and hands the next one to the other person', async () => {
+      todoStore.todos.push(todo({ id: 'm', householdId: 'h1', recurrence: 'weekly', alternate: true, assigneeId: 'me' }));
+      await reload();
+      await component.toggleTodo(component.todos()[0]);
+      const next = component.todos().find((t) => !t.doneAt)!;
+      expect(next.due).toEqual(new Date(2026, 10, 2));
+      expect(next.assigneeId).toBe('u2');
+      await component.toggleTodo(component.todos().find((t) => t.id === 'm')!);
+      expect(component.todos().map((t) => t.id)).toEqual(['m']);
+    });
+
+    it('turns a new event into a todo with its title and day, and back', () => {
+      component.newEvent(new Date(2026, 9, 30, 14));
+      component.patchForm({ title: 'Geschenk' });
+      component.switchToTodo();
+      expect(component.form()).toBeNull();
+      expect(component.todoForm()).toMatchObject({ title: 'Geschenk', dueDate: '2026-10-30' });
+      component.patchTodo({ dueTime: '10:00' });
+      component.switchToEvent();
+      expect(component.form()).toMatchObject({ title: 'Geschenk', startDate: '2026-10-30', startTime: '10:00' });
+    });
+
+    it('remembers the household of the last saved todo for the next one', async () => {
+      component.newTodo(new Date(2026, 9, 27));
+      component.patchTodo({ title: 'Einkaufen', householdChoice: 'h1' });
+      component.patchTodo({ who: 'u2' });
+      await component.saveTodo();
+      expect(todoStore.todos[0]).toMatchObject({ householdId: 'h1', assigneeId: 'u2' });
+      component.newTodo();
+      expect(component.todoForm()?.householdChoice).toBe('h1');
+    });
+
+    it('deletes a todo with Rückgängig', async () => {
+      todoStore.todos.push(todo({ id: 'x' }));
+      await reload();
+      component.removeTodo(component.todos()[0]);
+      expect(component.visibleTodos()).toEqual([]);
+      component.undoTodoDelete();
+      expect(component.visibleTodos().length).toBe(1);
+      component.removeTodo(component.todos()[0]);
+      await component.commitTodoDelete();
+      expect(todoStore.todos).toEqual([]);
+    });
   });
 });

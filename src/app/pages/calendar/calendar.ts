@@ -24,6 +24,7 @@ import {
   EventForm,
   editEventForm,
   formChanged,
+  fromInputs,
   newEventForm,
   patchEventForm,
   prepareSave,
@@ -50,6 +51,11 @@ import { ScrollToHour } from './scroll-to-hour';
 import { ScrollIntoView } from './scroll-into-view';
 import { errorMessage } from '../../services/error-message';
 import { readSetting, writeSetting } from '../../services/local-setting';
+import { TodoStore } from '../../features/todos/todo-store';
+import { Todo, dayCount, isOverdue, nextAssignee, nextDue } from '../../features/todos/todo';
+import { TodoForm, editTodoForm, newTodoForm, patchTodoForm, todoFormChanged, todoInput } from '../../features/todos/todo-form';
+import { TodoSheet } from './todo-sheet';
+import { TodoFormDialog } from './todo-form-dialog';
 
 const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 // Phones show three days in the week view, larger screens Monday to Sunday
@@ -61,6 +67,8 @@ const MAX_TILES = 3;
 const MORNING = 7;
 // A deleted event waits this long for "Rückgängig" before it is deleted on the server
 const UNDO_MS = 5000;
+// Who new todos are for by default: the choice of the last saved todo ('private' or a household)
+const TODO_SCOPE_KEY = 'fortwo.todoScope';
 
 // Hour a time grid opens at: today shortly before now, other days at the first event, else the morning
 export function startHour(positioned: PositionedEvent[][], now: Date | null): number {
@@ -100,7 +108,7 @@ function rangeTitle(first: Date, last: Date): string {
 
 @Component({
   selector: 'app-calendar',
-  imports: [PageHeader, ViewPicker, SubscribeDialog, ReminderDialog, ImportDialog, EventFormDialog, EventDetail, EventLabel, ScrollToHour, ScrollIntoView, UndoToast],
+  imports: [PageHeader, ViewPicker, SubscribeDialog, ReminderDialog, ImportDialog, EventFormDialog, EventDetail, EventLabel, ScrollToHour, ScrollIntoView, UndoToast, TodoSheet, TodoFormDialog],
   templateUrl: './calendar.html',
   styleUrl: './calendar.css',
   host: {
@@ -160,6 +168,17 @@ export class Calendar {
   // While saving or deleting: the buttons are locked so a double tap does not save twice
   readonly saving = signal(false);
   readonly subscribeOpen = signal(false);
+
+  // ---- Todos ----
+  readonly todos = signal<Todo[]>([]);
+  // Day whose todos the sheet shows; null = closed
+  readonly sheetDay = signal<Date | null>(null);
+  readonly todoForm = signal<TodoForm | null>(null);
+  private openedTodoForm: TodoForm | null = null;
+  readonly pendingTodoDelete = signal<Todo | null>(null);
+  private todoDeleteTimer: ReturnType<typeof setTimeout> | undefined;
+  private todoRange: { from: Date; to: Date } | null = null;
+  private todoToken = 0;
   readonly remindersOpen = signal(false);
   readonly importOpen = signal(false);
 
@@ -217,6 +236,7 @@ export class Calendar {
       weekday: WEEKDAYS[i],
       selected: isSameDay(day.date, this.date()),
       dots: eventsOnDay(events, day.date).slice(0, 4).map(dotClass),
+      todos: dayCount(this.visibleTodos(), day.date, this.now()),
     }));
   });
 
@@ -224,6 +244,8 @@ export class Calendar {
   readonly pages = computed(() => {
     const view = this.view();
     const events = this.visibleEvents();
+    const todos = this.visibleTodos();
+    const now = this.now();
     const weekLength = this.weekLength();
     return ([-1, 0, 1] as const).map((offset) => {
       const date = offset === 0 ? this.date() : shiftDate(this.date(), view, offset, weekLength);
@@ -231,11 +253,12 @@ export class Calendar {
         offset,
         key: `${view}:${weekLength}:${date.getTime()}`,
         // Each month cell gets its events once, not on every check of the template
-        monthDays: view === 'month' ? buildMonthGrid(date.getFullYear(), date.getMonth()).map((day) => ({ ...day, events: eventsOnDay(events, day.date) })) : [],
+        monthDays: view === 'month' ? buildMonthGrid(date.getFullYear(), date.getMonth()).map((day) => ({ ...day, events: eventsOnDay(events, day.date), todos: dayCount(todos, day.date, now) })) : [],
         yearMonths: view === 'year' ? monthsOfYear(date.getFullYear(), events) : [],
         weekDays: view === 'week' ? buildWeek(date, weekLength).map((day) => ({
           ...day,
           weekday: WEEKDAYS[(day.date.getDay() + 6) % 7],
+          todos: dayCount(todos, day.date, now),
           allDay: eventsOnDay(events, day.date).filter((e) => e.allDay),
           positioned: layoutDay(events, day.date),
         })) : [],
@@ -253,11 +276,30 @@ export class Calendar {
     return this.events().filter((e) => !hidden.has(e.id) && (e.householdId === null || this.calendarHouseholds().some((h) => h.id === e.householdId)));
   });
 
+  // Like the events: hidden when the household switched the calendar off or while deleting
+  readonly visibleTodos = computed(() => {
+    const hidden = this.pendingTodoDelete()?.id;
+    return this.todos().filter((t) => t.id !== hidden && (t.householdId === null || this.calendarHouseholds().some((h) => h.id === t.householdId)));
+  });
+
+  // Names of everyone in the user's households, for "Dana" chips and "Dana, 9:12"
+  readonly memberNames = computed(() => {
+    const names = new Map<string, string>();
+    for (const list of this.members().values()) for (const m of list) names.set(m.id, m.name);
+    return names;
+  });
+
+  // Day the todo button and sheet refer to: the shown day in the day view, otherwise today when
+  // it is on the page, else the shown date
+  readonly todoDay = computed(() => (this.view() === 'day' || !this.showsToday() ? this.date() : startOfDay(this.now())));
+  readonly todoButton = computed(() => dayCount(this.visibleTodos(), this.todoDay(), this.now()));
+
   private loadToken = 0;
 
   constructor(
     public supabase: Supabase,
     private store: CalendarStore,
+    private todoStore: TodoStore,
     private householdStore: HouseholdStore,
     private confirm: ConfirmService,
     readonly vault: Vault
@@ -282,6 +324,7 @@ export class Calendar {
     inject(DestroyRef).onDestroy(() => {
       clearInterval(clock);
       void this.commitDelete(); // leaving the calendar: the delete happens now
+      void this.commitTodoDelete();
     });
     effect(() => {
       this.vault.keysVersion(); // a household key arrived: events that were locked become readable
@@ -304,6 +347,8 @@ export class Calendar {
       from = startOfWeek(from);
       to = addDays(startOfWeek(addDays(to, -1)), 7);
     }
+    this.todoRange = { from, to };
+    void this.loadTodos();
     try {
       const events = await this.store.listRange(from, to);
       if (token === this.loadToken) this.events.set(events);
@@ -501,9 +546,11 @@ export class Calendar {
     return event.householdId ? this.members().get(event.householdId) ?? [] : [];
   }
 
-  // Escape: closes the detail view or the form
+  // Escape: closes the topmost of todo form, sheet, detail view and event form
   dismiss() {
-    if (this.detail()) this.closeDetail();
+    if (this.todoForm()) void this.dismissTodoForm();
+    else if (this.sheetDay()) this.closeTodos();
+    else if (this.detail()) this.closeDetail();
     else void this.dismissForm();
   }
 
@@ -616,7 +663,12 @@ export class Calendar {
   }
 
   onVisibilityChange() {
-    if (document.visibilityState === 'hidden') void this.commitDelete();
+    if (document.visibilityState === 'hidden') {
+      void this.commitDelete();
+      void this.commitTodoDelete();
+    } else {
+      void this.loadTodos(); // back in the app: ticks of the other person show up
+    }
   }
 
   // Deletes the waiting event on the server; on failure it shows up again with the error.
@@ -634,6 +686,199 @@ export class Calendar {
       this.errorText.set(errorMessage(error));
     } finally {
       this.deleting.update((ids) => ids.filter((id) => id !== event.id));
+    }
+  }
+
+  // ---- Todos ----
+
+  // All open todos plus the done ones of the loaded pages (and of the day the sheet shows)
+  async loadTodos() {
+    const range = this.todoRange;
+    if (!range) return;
+    const token = ++this.todoToken;
+    const sheet = this.sheetDay();
+    const from = sheet && sheet < range.from ? sheet : range.from;
+    const to = sheet && addDays(sheet, 1) > range.to ? addDays(sheet, 1) : range.to;
+    try {
+      const todos = await this.todoStore.list(from, to, startOfDay(new Date()));
+      if (token === this.todoToken) this.todos.set(todos);
+    } catch (error) {
+      // The events say the same (keys missing, offline); their message stays
+      if (!this.errorText()) this.errorText.set(errorMessage(error));
+    }
+  }
+
+  openTodos(day: Date = this.todoDay(), domEvent?: Event) {
+    domEvent?.stopPropagation();
+    if (this.consumeDrag()) return;
+    this.errorText.set('');
+    this.sheetDay.set(startOfDay(day));
+  }
+
+  closeTodos() {
+    if (this.todoForm() || this.confirm.question()) return;
+    this.sheetDay.set(null);
+    this.errorText.set('');
+  }
+
+  moveTodoSheet(day: Date) {
+    const range = this.todoRange;
+    this.sheetDay.set(startOfDay(day));
+    if (range && (day < range.from || day >= range.to)) void this.loadTodos();
+  }
+
+  isLate(todo: Todo): boolean {
+    return isOverdue(todo, this.now());
+  }
+
+  private memberIds(householdId: string | null): string[] {
+    return householdId ? (this.members().get(householdId) ?? []).map((m) => m.id) : [];
+  }
+
+  // Shows the tick right away; a repeating todo gets its next one with the tick
+  async toggleTodo(todo: Todo) {
+    const done = todo.doneAt === null;
+    const next = done ? { due: nextDue(todo), assigneeId: nextAssignee(todo, this.memberIds(todo.householdId)) } : undefined;
+    this.todos.update((list) => list.map((t) => (t.id === todo.id ? { ...t, doneAt: done ? new Date() : null, doneBy: done ? this.userId() : null } : t)));
+    try {
+      await this.todoStore.setDone(todo.id, done, next);
+    } catch (error) {
+      this.errorText.set(errorMessage(error));
+    }
+    await this.loadTodos();
+  }
+
+  // Default for new todos: the choice of the last saved one, while that household still shares the calendar
+  private todoScope(): string {
+    const saved = readSetting(TODO_SCOPE_KEY);
+    return saved && this.calendarHouseholds().some((h) => h.id === saved) ? saved : 'private';
+  }
+
+  // The field at the top of the sheet: a todo for that day with only a title
+  async quickAddTodo(title: string) {
+    const day = this.sheetDay();
+    if (!day || this.saving()) return;
+    const input = todoInput({ ...newTodoForm(day, this.todoScope()), title }, this.userId(), []);
+    if ('error' in input) return;
+    this.saving.set(true);
+    try {
+      await this.todoStore.create(input);
+      await this.loadTodos();
+    } catch (error) {
+      this.errorText.set(errorMessage(error));
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  newTodo(day: Date | null = this.sheetDay() ?? this.date()) {
+    this.openTodoForm(newTodoForm(day, this.todoScope()));
+  }
+
+  editTodo(todo: Todo) {
+    if (todo.locked) return;
+    this.openTodoForm(editTodoForm(todo));
+  }
+
+  // "Termin | Todo" in a new entry: the title and day come along
+  switchToTodo() {
+    const f = this.form();
+    if (!f) return;
+    this.closeForm();
+    this.openTodoForm({ ...newTodoForm(fromInputs(f.startDate, '00:00'), this.todoScope()), title: f.title });
+  }
+
+  switchToEvent() {
+    const f = this.todoForm();
+    if (!f) return;
+    this.closeTodoForm();
+    const day = f.dueDate ? fromInputs(f.dueDate, f.dueTime || '09:00') : new Date(this.date().getFullYear(), this.date().getMonth(), this.date().getDate(), 9);
+    this.openForm({ ...newEventForm(day, this.userId()), title: f.title });
+  }
+
+  private openTodoForm(form: TodoForm) {
+    this.errorText.set('');
+    this.openedTodoForm = form;
+    this.todoForm.set(form);
+  }
+
+  patchTodo(changes: Partial<TodoForm>) {
+    this.todoForm.update((f) => (f ? patchTodoForm(f, changes) : f));
+  }
+
+  todoMembers(f: TodoForm): HouseholdMember[] {
+    return f.householdChoice === 'private' ? [] : this.members().get(f.householdChoice) ?? [];
+  }
+
+  async dismissTodoForm() {
+    const f = this.todoForm();
+    if (!f || this.saving() || this.confirm.question()) return;
+    if (this.openedTodoForm && todoFormChanged(f, this.openedTodoForm) && !(await this.confirm.ask('Änderungen verwerfen?', 'Verwerfen'))) return;
+    if (this.todoForm()) this.closeTodoForm();
+  }
+
+  closeTodoForm() {
+    this.todoForm.set(null);
+    this.openedTodoForm = null;
+    this.errorText.set('');
+  }
+
+  async saveTodo() {
+    const f = this.todoForm();
+    if (!f || this.saving()) return;
+    const input = todoInput(f, this.userId(), this.todoMembers(f).map((m) => m.id));
+    if ('error' in input) {
+      this.errorText.set(input.error);
+      return;
+    }
+    this.saving.set(true);
+    try {
+      if (f.original) await this.todoStore.update(f.original.id, input);
+      else {
+        await this.todoStore.create(input);
+        writeSetting(TODO_SCOPE_KEY, f.householdChoice);
+      }
+      this.closeTodoForm();
+      this.saving.set(false);
+      await this.loadTodos();
+    } catch (error) {
+      this.errorText.set(errorMessage(error));
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  deleteTodoFromForm() {
+    const original = this.todoForm()?.original;
+    if (!original) return;
+    this.closeTodoForm();
+    this.removeTodo(original);
+  }
+
+  // Gone at once with "Rückgängig"; deleted on the server once the time is up
+  removeTodo(todo: Todo) {
+    if (this.pendingTodoDelete()?.id === todo.id) return;
+    void this.commitTodoDelete();
+    this.pendingTodoDelete.set(todo);
+    this.todoDeleteTimer = setTimeout(() => void this.commitTodoDelete(), UNDO_MS);
+  }
+
+  undoTodoDelete() {
+    clearTimeout(this.todoDeleteTimer);
+    this.pendingTodoDelete.set(null);
+  }
+
+  async commitTodoDelete() {
+    const todo = this.pendingTodoDelete();
+    clearTimeout(this.todoDeleteTimer);
+    if (!todo) return;
+    try {
+      await this.todoStore.delete(todo.id);
+      this.todos.update((list) => list.filter((t) => t.id !== todo.id));
+    } catch (error) {
+      this.errorText.set(errorMessage(error));
+    } finally {
+      if (this.pendingTodoDelete()?.id === todo.id) this.pendingTodoDelete.set(null);
     }
   }
 }

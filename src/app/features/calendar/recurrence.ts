@@ -47,7 +47,7 @@ export const MAX_OCCURRENCES = 1000;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-function nthStart(start: Date, recurrence: Recurrence, n: number): Date {
+export function nthStart(start: Date, recurrence: Recurrence, n: number): Date {
   const [y, m, d, h, min] = [start.getFullYear(), start.getMonth(), start.getDate(), start.getHours(), start.getMinutes()];
   switch (recurrence) {
     case 'daily':

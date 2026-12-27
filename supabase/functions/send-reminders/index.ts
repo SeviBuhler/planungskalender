@@ -55,6 +55,26 @@ interface Due {
   remind_at: string;
 }
 
+interface DueTodo {
+  todo_id: string;
+  user_id: string;
+  title: string;
+  due_at: string;
+  all_day: boolean;
+  remind_at: string;
+}
+
+// Events and todos go out the same way; `id` is the event or todo id
+interface Reminder {
+  kind: 'event' | 'todo';
+  id: string;
+  user_id: string;
+  title: string;
+  at: string;
+  all_day: boolean;
+  remind_at: string;
+}
+
 // ---- End-to-end encrypted titles ----
 // Titles and descriptions arrive encrypted ("e1:<scope>:<base64(iv | ciphertext)>", see
 // src/app/features/crypto/e2ee.ts). Only users who switched on "Titel zeigen" in the options left
@@ -213,14 +233,11 @@ async function sendPush(s: Subscription, payload: string): Promise<number> {
   return response.status;
 }
 
-async function send(): Promise<Response> {
-  if (!PUBLIC_KEY || !PRIVATE_KEY) return reply(500, { error: 'VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY fehlen' });
-
+// Due reminders, each marked as sent first, so an overlapping run does not send them twice
+async function claimEvents(): Promise<Reminder[]> {
   const { data: due, error } = await admin.rpc('due_reminders');
-  if (error) return reply(500, { error: error.message });
-  if (!due?.length) return reply(200, { sent: 0 });
-
-  // Mark them first, so an overlapping run does not send them twice
+  if (error) throw error;
+  if (!due?.length) return [];
   const { data: claimed, error: claimError } = await admin
     .from('reminder_deliveries')
     .upsert(
@@ -228,9 +245,45 @@ async function send(): Promise<Response> {
       { onConflict: 'event_id,user_id,remind_at', ignoreDuplicates: true }
     )
     .select('event_id, user_id, remind_at');
-  if (claimError) return reply(500, { error: claimError.message });
+  if (claimError) throw claimError;
   const mine = new Set((claimed ?? []).map((c) => `${c.event_id}|${c.user_id}|${new Date(c.remind_at).getTime()}`));
-  const reminders = (due as Due[]).filter((d) => mine.has(`${d.event_id}|${d.user_id}|${new Date(d.remind_at).getTime()}`));
+  return (due as Due[])
+    .filter((d) => mine.has(`${d.event_id}|${d.user_id}|${new Date(d.remind_at).getTime()}`))
+    .map((d): Reminder => ({ kind: 'event', id: d.event_id, user_id: d.user_id, title: d.title, at: d.starts_at, all_day: d.all_day, remind_at: d.remind_at }));
+}
+
+// Todos (migration 20261227100000); an older database without them sends only events
+async function claimTodos(): Promise<Reminder[]> {
+  const { data: due, error } = await admin.rpc('due_todo_reminders');
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') return [];
+    throw error;
+  }
+  if (!due?.length) return [];
+  const { data: claimed, error: claimError } = await admin
+    .from('todo_reminder_deliveries')
+    .upsert(
+      (due as DueTodo[]).map((d) => ({ todo_id: d.todo_id, user_id: d.user_id, remind_at: d.remind_at })),
+      { onConflict: 'todo_id,user_id,remind_at', ignoreDuplicates: true }
+    )
+    .select('todo_id, user_id, remind_at');
+  if (claimError) throw claimError;
+  const mine = new Set((claimed ?? []).map((c) => `${c.todo_id}|${c.user_id}|${new Date(c.remind_at).getTime()}`));
+  return (due as DueTodo[])
+    .filter((d) => mine.has(`${d.todo_id}|${d.user_id}|${new Date(d.remind_at).getTime()}`))
+    .map((d): Reminder => ({ kind: 'todo', id: d.todo_id, user_id: d.user_id, title: d.title, at: d.due_at, all_day: d.all_day, remind_at: d.remind_at }));
+}
+
+async function send(): Promise<Response> {
+  if (!PUBLIC_KEY || !PRIVATE_KEY) return reply(500, { error: 'VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY fehlen' });
+
+  let reminders: Reminder[];
+  try {
+    reminders = [...(await claimEvents()), ...(await claimTodos())];
+  } catch (e) {
+    return reply(500, { error: (e as Error).message });
+  }
+  if (!reminders.length) return reply(200, { sent: 0 });
 
   const users = [...new Set(reminders.map((r) => r.user_id))];
   const { data: subs, error: subError } = await admin
@@ -246,7 +299,7 @@ async function send(): Promise<Response> {
     return reply(500, { error: (e as Error).message });
   }
   const titles = new Map(
-    await Promise.all(reminders.map(async (r) => [`${r.event_id}|${r.user_id}`, (await readable(r.title, keys.get(r.user_id))) ?? 'Termin'] as const))
+    await Promise.all(reminders.map(async (r) => [`${r.id}|${r.user_id}`, (await readable(r.title, keys.get(r.user_id))) ?? (r.kind === 'todo' ? 'Todo' : 'Termin')] as const))
   );
 
   let sent = 0;
@@ -259,11 +312,11 @@ async function send(): Promise<Response> {
           // Format understood by the Angular service worker (ngsw)
           const payload = {
             notification: {
-              title: titles.get(`${r.event_id}|${r.user_id}`)!,
-              body: whenText(r.starts_at, r.all_day),
+              title: (r.kind === 'todo' ? '☑ ' : '') + titles.get(`${r.id}|${r.user_id}`)!,
+              body: r.kind === 'todo' ? `Fällig ${whenText(r.at, r.all_day)}` : whenText(r.at, r.all_day),
               icon: 'icons/pwa-icon-192x192.png',
               badge: 'icons/favicon-96x96.png',
-              tag: `${r.event_id}|${r.remind_at}`,
+              tag: `${r.id}|${r.remind_at}`,
               data: { onActionClick: { default: { operation: 'navigateLastFocusedOrOpen', url: '/calendar' } } },
             },
           };
