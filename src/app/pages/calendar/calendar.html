@@ -43,6 +43,8 @@
             <button class="px-3 py-1.5 rounded-lg shadow bg-surface text-fg-soft hover:bg-accent-soft" (click)="remindersOpen.set(true)" title="Mitteilungen auf diesem Gerät">Erinnerungen</button>
             <button class="px-3 py-1.5 rounded-lg shadow bg-surface text-fg-soft hover:bg-accent-soft" (click)="importOpen.set(true)" title="Kalender aus Datei importieren">Import</button>
             <button class="px-3 py-1.5 rounded-lg shadow bg-surface text-fg-soft hover:bg-accent-soft" (click)="goToToday()">Heute</button>
+            <button class="px-3 py-1.5 rounded-lg shadow bg-surface hover:bg-accent-soft" [class]="todoButton().late ? 'text-danger font-semibold' : 'text-fg-soft'"
+                    (click)="openTodos()" title="Todos des Tages">Todos@if (todoButton().open) { · {{ todoButton().open }} offen}</button>
             <button class="px-3 py-1.5 rounded-lg shadow bg-indigo-600 hover:bg-fuchsia-500 text-white" (click)="newEvent()">+ Termin</button>
         </div>
     </div>
@@ -72,6 +74,9 @@
                             @for (dot of day.dots; track $index) {
                                 <span class="h-1.5 w-1.5 rounded-full" [class]="day.selected ? 'bg-raised' : dot"></span>
                             }
+                            @if (day.todos.open) {
+                                <span class="h-1.5 w-1.5 rounded-[2px] border" [class]="day.selected ? 'border-white' : day.todos.late ? 'border-danger' : 'border-brand dark:border-brand-soft'" aria-hidden="true"></span>
+                            }
                         </span>
                     </button>
                 }
@@ -80,9 +85,16 @@
         </div>
     }
 
-    @if (!showsToday()) {
-        <!-- Phones: back to today, only once the user has paged away from it -->
-        <div class="above-bar fixed inset-x-0 bottom-[calc(max(1rem,env(safe-area-inset-bottom))+5rem)] z-30 flex justify-center pointer-events-none md:hidden">
+    <!-- Phones: the todos of the day and, once the user has paged away, back to today -->
+    <div class="above-bar fixed inset-x-0 bottom-[calc(max(1rem,env(safe-area-inset-bottom))+5rem)] z-30 flex justify-center gap-2 pointer-events-none md:hidden">
+        <button type="button" [class]="'pointer-events-auto flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold active:scale-95 transition-transform ' + glass + (todoButton().late ? ' text-danger' : ' text-brand dark:text-brand-soft')"
+                (click)="openTodos()" [attr.aria-label]="todoButton().open ? todoButton().open + ' offene Todos' : 'Todos'">
+            <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="4" y="4" width="16" height="16" rx="4" /><path d="M8.5 12.5l2.5 2.5 4.5-5" />
+            </svg>
+            @if (todoButton().open) { {{ todoButton().open }} offen } @else { Todos }
+        </button>
+        @if (!showsToday()) {
             <button type="button" [class]="'pointer-events-auto flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold text-brand dark:text-brand-soft active:scale-95 transition-transform ' + glass"
                     (click)="goToToday()" animate.enter="anim-pop-in" animate.leave="anim-fade-out">
                 <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -90,8 +102,8 @@
                 </svg>
                 Heute
             </button>
-        </div>
-    }
+        }
+    </div>
 
     <div class="swipe-area relative flex-1 select-none md:px-14 max-md:min-h-0 max-md:flex max-md:flex-col"
          (pointerdown)="onPointerDown($event)" (pointermove)="onPointerMove($event)" (pointerup)="onPointerUp($event)" (pointercancel)="onPointerCancel()">
@@ -165,6 +177,14 @@
                                             @if (day.events.length > maxTiles) {
                                                 <span class="block text-[11px] text-fg-soft mt-0.5">+{{ day.events.length - maxTiles }}<span class="hidden md:inline"> weitere</span></span>
                                             }
+                                            @if (day.todos.open || day.todos.done) {
+                                                <!-- Todos: only how many are open, red when one is overdue; the list is in the sheet -->
+                                                <button type="button" class="mt-0.5 inline-flex items-center gap-0.5 rounded-md px-1 text-[10px] md:text-[11px] font-bold leading-4"
+                                                        [class]="day.todos.late ? 'bg-danger-soft text-danger' : day.todos.open ? 'bg-accent-soft text-brand dark:text-brand-soft' : 'text-faint'"
+                                                        [attr.aria-label]="day.todos.open ? day.todos.open + ' offene Todos' : 'Todos erledigt'" (click)="openTodos(day.date, $event)">
+                                                    @if (day.todos.open) { <svg class="size-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4" /><path d="M8.5 12.5l2.5 2.5 4.5-5" /></svg>{{ day.todos.open }} } @else { ✓ }
+                                                </button>
+                                            }
                                         </div>
                                     }
                                 </div>
@@ -178,11 +198,18 @@
                                         <div class="grid" [style.grid-template-columns]="'3rem repeat(' + page.weekDays.length + ', minmax(0, 1fr))'">
                                             <span></span>
                                             @for (day of page.weekDays; track day.date.getTime()) {
-                                                <button class="py-1 text-center rounded-lg hover:bg-accent-soft" (click)="openDay(day.date)">
-                                                    <span class="block text-xs font-semibold">{{ day.weekday }}</span>
-                                                    <span class="mx-auto mt-0.5 flex h-7 w-7 items-center justify-center rounded-full text-sm font-semibold"
-                                                          [class.bg-indigo-600]="day.isToday" [class.text-white]="day.isToday">{{ day.date.getDate() }}</span>
-                                                </button>
+                                                <div class="flex flex-col items-center min-w-0">
+                                                    <button class="w-full py-1 text-center rounded-lg hover:bg-accent-soft" (click)="openDay(day.date)">
+                                                        <span class="block text-xs font-semibold">{{ day.weekday }}</span>
+                                                        <span class="mx-auto mt-0.5 flex h-7 w-7 items-center justify-center rounded-full text-sm font-semibold"
+                                                              [class.bg-indigo-600]="day.isToday" [class.text-white]="day.isToday">{{ day.date.getDate() }}</span>
+                                                    </button>
+                                                    @if (day.todos.open) {
+                                                        <button type="button" class="mx-auto mb-1 block rounded-md px-1 text-[10px] font-bold leading-4"
+                                                                [class]="day.todos.late ? 'bg-danger-soft text-danger' : 'bg-accent-soft text-brand dark:text-brand-soft'"
+                                                                [attr.aria-label]="day.todos.open + ' offene Todos'" (click)="openTodos(day.date, $event)"><span class="inline-flex items-center gap-0.5"><svg class="size-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4" /><path d="M8.5 12.5l2.5 2.5 4.5-5" /></svg>{{ day.todos.open }}</span></button>
+                                                    }
+                                                </div>
                                             }
                                         </div>
                                         @if (page.weekDays.some(d => d.allDay.length)) {
@@ -326,9 +353,32 @@
             <section animate.enter="anim-dialog-in" animate.leave="anim-dialog-out" class="w-full max-w-lg rounded-2xl bg-surface text-fg shadow-2xl p-4 flex flex-col gap-3" (click)="$event.stopPropagation()"
                      role="dialog" aria-modal="true" [attr.aria-label]="f.original ? 'Termin bearbeiten' : 'Neuer Termin'">
                 <app-event-form-dialog [form]="f" [saving]="saving()" [errorText]="errorText()" [userId]="userId()"
-                                       [visibilityOptions]="visibilityOptions()" [members]="formMembers(f)"
+                                       [visibilityOptions]="visibilityOptions()" [members]="formMembers(f)" [canSwitch]="true" (switchToTodo)="switchToTodo()"
                                        (patch)="patchForm($event)" (categoryChange)="setCategory($event)" (recurrenceChange)="setRecurrence($event)"
                                        (participantToggle)="toggleParticipant(f, $event)" (save)="saveEvent()" (remove)="deleteEvent()" (cancel)="closeForm()" />
+            </section>
+        </div>
+    }
+
+    @if (sheetDay(); as day) {
+        <app-todo-sheet [day]="day" [todos]="visibleTodos()" [userId]="userId()" [names]="memberNames()" [busy]="saving()" [now]="now()"
+                        [errorText]="todoForm() ? '' : errorText()"
+                        (toggle)="toggleTodo($event)" (open)="editTodo($event)" (remove)="removeTodo($event)" (add)="quickAddTodo($event)"
+                        (more)="newTodo()" (dayChange)="moveTodoSheet($event)" (closed)="closeTodos()" />
+    }
+
+    @if (pendingTodoDelete(); as t) {
+        <app-undo-toast [name]="t.title" (undo)="undoTodoDelete()" />
+    }
+
+    @if (todoForm(); as f) {
+        <div class="dialog-backdrop fixed inset-0 flex items-center justify-center bg-black/40 p-3"
+             animate.enter="anim-fade-in" animate.leave="anim-fade-out" (click)="dismissTodoForm()">
+            <section animate.enter="anim-dialog-in" animate.leave="anim-dialog-out" class="w-full max-w-lg rounded-2xl bg-surface text-fg shadow-2xl p-4 flex flex-col gap-3" (click)="$event.stopPropagation()"
+                     role="dialog" aria-modal="true" [attr.aria-label]="f.original ? 'Todo bearbeiten' : 'Neues Todo'">
+                <app-todo-form-dialog [form]="f" [saving]="saving()" [errorText]="errorText()" [userId]="userId()"
+                                      [visibilityOptions]="visibilityOptions()" [members]="todoMembers(f)"
+                                      (patch)="patchTodo($event)" (save)="saveTodo()" (remove)="deleteTodoFromForm()" (cancel)="closeTodoForm()" (switchToEvent)="switchToEvent()" />
             </section>
         </div>
     }
